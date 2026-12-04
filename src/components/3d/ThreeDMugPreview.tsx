@@ -21,6 +21,58 @@ interface ThreeDMugPreviewProps {
 }
 
 /**
+ * Área de impresión guardada en los extras del nodo "body" de un GLB con UV envolvente.
+ * u va alrededor de la taza (0..1 = vuelta completa, costura detrás del asa, centro enfrente)
+ * y v baja desde el borde superior (0) hasta la base (1).
+ */
+interface PrintArea {
+  widthMm: number;
+  heightMm: number;
+  uvWidthMm: number;
+  uvHeightMm: number;
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+}
+
+/**
+ * Textura de toda la pared exterior: color de la taza con el diseño colocado en su área de
+ * impresión. Lo que queda fuera del área se ve del color de la taza, como en la real.
+ */
+function buildWrapTexture(
+  image: HTMLImageElement,
+  area: PrintArea,
+  bodyColor: string
+): THREE.Texture {
+  const width = 2048;
+  const height = Math.round((width * area.uvHeightMm) / area.uvWidthMm);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bodyColor;
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(
+      image,
+      area.u0 * width,
+      area.v0 * height,
+      (area.u1 - area.u0) * width,
+      (area.v1 - area.v0) * height
+    );
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = false; // convención glTF: v = 0 arriba
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/**
  * Iluminación cinematográfica profesional de estudio
  * Sistema de iluminación de 3 puntos mejorado con luces de acento
  */
@@ -321,8 +373,22 @@ function GLBModel({
   mugColors?: Mug3DColors;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const { scene } = useGLTF(modelPath);
+  const { scene: loadedScene } = useGLTF(modelPath);
+  // Clon propio: los materiales se cambian sobre el mismo objeto que se pinta
+  const scene = useMemo(() => loadedScene.clone(true), [loadedScene]);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
+
+  // Modelos con UV envolvente (p. ej. public/models/mug.glb) indican en los extras del
+  // nodo "body" dónde cae el área de impresión dentro de su espacio UV.
+  const printArea = useMemo(() => {
+    let area: PrintArea | null = null;
+    scene.traverse((child) => {
+      const data = child.userData?.printArea as PrintArea | undefined;
+      if (!area && data && typeof data.u0 === 'number') area = data;
+    });
+    return area as PrintArea | null;
+  }, [scene]);
+  const bodyColor = mugColors?.body ?? '#ffffff';
 
   console.log('[GLBModel] Model loaded successfully:', modelPath);
 
@@ -331,6 +397,25 @@ function GLBModel({
     if (!imageUrl) {
       setTexture(null);
       return;
+    }
+
+    if (printArea) {
+      let cancelled = false;
+      new THREE.ImageLoader().load(
+        imageUrl,
+        (image) => {
+          if (cancelled) return;
+          setTexture(buildWrapTexture(image, printArea, bodyColor));
+        },
+        undefined,
+        (error) => {
+          console.error('[GLBModel] Error loading texture:', error);
+          setTexture(null);
+        }
+      );
+      return () => {
+        cancelled = true;
+      };
     }
 
     const loader = new THREE.TextureLoader();
@@ -356,7 +441,8 @@ function GLBModel({
         setTexture(null);
       }
     );
-  }, [imageUrl]);
+    return undefined;
+  }, [imageUrl, printArea, bodyColor]);
 
   // CLEANUP: Liberar textura cuando el componente se desmonta
   useEffect(() => {
@@ -407,8 +493,11 @@ function GLBModel({
               meshName.includes('cup') ||
               meshName.includes('mug');
 
+            // Partes del cuerpo fuera de la pared imprimible (borde, base): color sin textura
+            const isPlain = meshName.includes('plain');
+
             // Aplicar textura SOLO al cuerpo de la taza (no al asa ni al interior)
-            if (texture && isBody) {
+            if (texture && isBody && !isPlain) {
               newMaterial.map = texture;
               console.log('[GLBModel] Applied texture to body mesh:', mesh.name);
             }
@@ -425,7 +514,7 @@ function GLBModel({
                 console.log('[GLBModel] Applied interior color to', mesh.name, mugColors.interior);
               } else if (isBody) {
                 // Color del cuerpo - solo si no tiene textura
-                if (!texture) {
+                if (!texture || isPlain) {
                   newMaterial.color.set(mugColors.body);
                   console.log('[GLBModel] Applied body color to', mesh.name, mugColors.body);
                 }
@@ -532,7 +621,7 @@ function GLBModel({
 
   return (
     <group ref={groupRef}>
-      <primitive object={scene.clone()} scale={scale} />
+      <primitive object={scene} scale={scale} />
     </group>
   );
 }
