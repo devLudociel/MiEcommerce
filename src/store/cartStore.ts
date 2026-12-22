@@ -66,7 +66,11 @@ const cleanOptionalString = (value: unknown): string | undefined => {
 
 const sanitizeCartItem = (item: CartItem): CartItem => ({
   ...item,
-  id: cleanOptionalString(item.id) || cleanOptionalString(item.productId) || cleanOptionalString(item.slug) || '',
+  id:
+    cleanOptionalString(item.id) ||
+    cleanOptionalString(item.productId) ||
+    cleanOptionalString(item.slug) ||
+    '',
   slug: cleanOptionalString(item.slug) || cleanOptionalString(item.productSlug),
   productSlug: cleanOptionalString(item.productSlug) || cleanOptionalString(item.slug),
   image: safeImageSrc(item.image),
@@ -310,7 +314,13 @@ export const setCurrentUserId = (userId: string | null): void => {
 };
 
 // Agregar item al carrito
-export function addToCart(item: CartItem): void {
+// Guardar el conjunto completo antes de navegar al carrito de una cuenta.
+export async function addFigureSet(items: CartItem[]) {
+  for (const item of items) addToCart(item, true);
+  if (currentUserId) await saveCartToFirestore(currentUserId, cartStore.get());
+}
+
+export function addToCart(item: CartItem, batch = false): void {
   const sanitizedItem = sanitizeCartItem(item);
   if (!sanitizedItem.id) {
     logger.warn('[CartStore] Refusing to add item without product id', {
@@ -339,7 +349,7 @@ export function addToCart(item: CartItem): void {
     );
     logger.info('[CartStore] Item quantity updated', {
       productId: sanitizedItem.id,
-      newQuantity: currentState.items[existingItemIndex].quantity + sanitizedItem.quantity,
+      newQuantity: currentState.items[existingItemIndex]!.quantity + sanitizedItem.quantity,
     });
     notify.success(`Cantidad actualizada: ${sanitizedItem.name}`);
   } else {
@@ -363,7 +373,7 @@ export function addToCart(item: CartItem): void {
   saveCartToStorage(newState, currentUserId);
 
   // PERFORMANCE: Save to Firestore with debounce (non-blocking)
-  if (currentUserId) {
+  if (currentUserId && !batch) {
     saveCartToFirestoreDebounced(currentUserId, newState);
   }
 
@@ -399,9 +409,10 @@ export function updateCartItemQuantity(
   const currentState = cartStore.get();
 
   const newItems = currentState.items.map((item: CartItem) => {
-    const matches = variantKey && item.variantKey
-      ? item.variantKey === variantKey
-      : item.id === itemId && item.variantId === variantId;
+    const matches =
+      variantKey && item.variantKey
+        ? item.variantKey === variantKey
+        : item.id === itemId && item.variantId === variantId;
     return matches ? { ...item, quantity: Math.max(1, quantity) } : item;
   });
 
@@ -429,7 +440,21 @@ export function removeFromCart(itemId: string, variantId?: number, variantKey?: 
       : item.id === itemId && item.variantId === variantId;
 
   const removedItem = currentState.items.find(matcher);
-  const newItems = currentState.items.filter((item) => !matcher(item));
+  const group = removedItem?.customization?.groupId;
+  const sameDesign = (item: CartItem) =>
+    !!group && item.id === itemId && item.customization?.groupId === group;
+  if (
+    group &&
+    currentState.items.filter(sameDesign).length > 1 &&
+    typeof window !== 'undefined' &&
+    !window.confirm(
+      removedItem?.customization?.option_tamano
+        ? '¿Eliminar todas las figuras de este conjunto?'
+        : 'Estas tallas forman un pedido con precio conjunto. ¿Eliminar todas las tallas de este diseño?'
+    )
+  )
+    return;
+  const newItems = currentState.items.filter((item) => !matcher(item) && !sameDesign(item));
 
   const newState: CartState = {
     items: newItems,

@@ -1,3 +1,5 @@
+import {workshopCollection} from '../../../lib/production/trial';
+import { stageUpdate, currentStage } from '../../../lib/production/stages';
 import type { APIRoute } from 'astro';
 import { verifyAdminAuth, getSecurityHeaders } from '../../../lib/auth-helpers';
 import { getAdminDb } from '../../../lib/firebase-admin';
@@ -12,12 +14,12 @@ import { z } from 'zod';
  *
  * Only accessible by authenticated admin users
  */
-const validStatuses = ['pending', 'in_production', 'ready', 'shipped'] as const;
 
 const updateItemStatusSchema = z.object({
   orderId: z.string().min(1).max(255),
   itemIndex: z.coerce.number().int().min(0),
-  status: z.enum(validStatuses),
+  stage: z.string(),
+  previous: z.string(),
 });
 
 export const POST: APIRoute = async ({ request }) => {
@@ -50,11 +52,11 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
-    const { orderId, itemIndex, status } = validationResult.data;
+    const { orderId, itemIndex, stage, previous } = validationResult.data;
 
     // Get the order from Firestore
     const adminDb = getAdminDb();
-    const orderRef = adminDb.collection('orders').doc(orderId);
+    const orderRef = adminDb.collection(workshopCollection(orderId)).doc(orderId);
     const orderDoc = await orderRef.get();
 
     if (!orderDoc.exists) {
@@ -72,22 +74,42 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    if (
+      !['paid', 'processing', 'confirmed', 'pending'].includes(orderData.status) ||
+      orderData.items[itemIndex].productionStatus === 'shipped'
+    ) {
+      return new Response(JSON.stringify({ error: 'Este trabajo ya no está abierto.' }), {
+        status: 409,
+        headers,
+      });
+    }
     // Update the specific item's production status
+    const item = orderData.items[itemIndex];
+    const patch = stageUpdate(item, stage, new Date().toISOString());
+    if (!patch || currentStage(item) !== previous)
+      return new Response(
+        JSON.stringify({ error: 'Comprueba la aprobación o actualiza la ficha.' }),
+        { status: 409, headers }
+      );
     const updatedItems = [...orderData.items];
     updatedItems[itemIndex] = {
       ...updatedItems[itemIndex],
-      productionStatus: status,
+      ...patch,
     };
 
     // Save back to Firestore
-    await orderRef.update({
-      items: updatedItems,
-      updatedAt: new Date(),
-    });
+    await orderRef.update(
+      {
+        items: updatedItems,
+        updatedAt: new Date(),
+      },
+      { lastUpdateTime: orderDoc.updateTime! }
+    );
 
     return new Response(
       JSON.stringify({
         success: true,
+        patch,
         message: 'Production status updated successfully',
       }),
       {

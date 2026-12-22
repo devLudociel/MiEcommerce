@@ -1,3 +1,5 @@
+import {workshopCategory,shopName} from '../lib/workshopCatalog';
+import {miniSlug,editions} from '../lib/miniyo';
 import type { APIRoute } from 'astro';
 import { getAdminDb } from '../lib/firebase-admin';
 
@@ -91,16 +93,15 @@ function getFirstImage(product: Product): string {
 // para España el feed solo puede declarar país. La venta real sigue limitada a
 // Canarias en el checkout (shipping_zones en Firestore) y las campañas de Ads
 // deben segmentarse geográficamente a Canarias.
-const SHIPPING_BASE_PRICE = 4.99;
-const FREE_SHIPPING_THRESHOLD = 50;
+import {correos,shippingCharge} from '../lib/deliveryRates';
 
 function getShippingXml(product: Product): string {
   const price = Number(product.basePrice ?? 0);
-  const shippingPrice = price >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_BASE_PRICE;
+  const shippingPrice = shippingCharge(correos.basePrice,correos.freeShippingThreshold,price);
 
   return `      <g:shipping>
         <g:country>ES</g:country>
-        <g:service>Envío estándar</g:service>
+        <g:service>${correos.name}</g:service>
         <g:price>${shippingPrice.toFixed(2)} EUR</g:price>
         <g:min_handling_time>2</g:min_handling_time>
         <g:max_handling_time>5</g:max_handling_time>
@@ -118,7 +119,8 @@ export const GET: APIRoute = async () => {
       .map((doc) => {
         const product = doc.data() as Product;
 
-        if (product.category === 'servicios-digitales') return null;
+        if(!workshopCategory(product.slug))return null;
+        if(product.slug===miniSlug){product.basePrice=editions[0].price;product.name='MINIYO Attitude 08 y Pop Clásico';}
 
         const image = getFirstImage(product);
         if (!image) return null;
@@ -126,7 +128,7 @@ export const GET: APIRoute = async () => {
         const slug = product.slug || doc.id;
         // Google limita g:id a 50 caracteres; el recorte debe ser estable entre ejecuciones
         const feedId = slug.slice(0, 50);
-        const title = truncate(product.name || product.metaTitle || slug, 150);
+        const title = truncate(shopName(product.slug) ?? (product.name || product.metaTitle || slug), 150);
         const link = `${SITE_URL}/producto/${slug}`;
         const description = truncate(getDescription(product), 5000);
 

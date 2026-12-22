@@ -1,6 +1,9 @@
+import { trialId } from '../../lib/production/trial';
+import { workflow } from '../../lib/production/flow';
+import { changeOrderStatus } from '../../lib/adminOrderActions';
 import { logger } from '../../lib/logger';
 import { useEffect, useState } from 'react';
-import { getOrdersPaginated, getOrdersCount, updateOrderStatus } from '../../lib/firebase';
+import { auth, getOrdersPaginated, getOrdersCount } from '../../lib/firebase';
 import type { OrderData } from '../../lib/firebase';
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import Pagination from '../ui/Pagination';
@@ -27,6 +30,7 @@ const statusColors: Record<string, string> = {
 const PAGE_SIZE = 20;
 
 export default function AdminOrdersList() {
+  const [saving, setSaving] = useState(false);
   const [orders, setOrders] = useState<OrderData[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
@@ -125,45 +129,24 @@ export default function AdminOrdersList() {
   };
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
+    if (
+      saving ||
+      !window.confirm(
+        '¿Cambiar el estado a «' + statusLabels[newStatus] + '» y notificar al cliente?'
+      )
+    )
+      return;
+    setSaving(true);
     try {
-      // Use API endpoint instead of direct Firestore update (bypasses security rules)
-      const response = await fetch('/api/update-order-status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId,
-          status: newStatus,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Error desconocido' }));
-        throw new Error(errorData.error || 'Error actualizando el estado');
-      }
-
-      // Enviar email de notificación
-      try {
-        await fetch('/api/send-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderId,
-            type: 'status-update',
-            newStatus,
-          }),
-        });
-        logger.info('✅ Email de notificación enviado');
-      } catch (emailError) {
-        logger.error('⚠️ Error enviando email (no crítico):', emailError);
-      }
-
-      // Recargar pedidos
-      await loadOrders();
-      showModal(
-        'success',
-        'Estado actualizado',
-        'El estado del pedido se actualizó correctamente y se envió un email al cliente.'
+      const message = await changeOrderStatus(
+        (await auth.currentUser?.getIdToken()) ?? '',
+        orderId,
+        newStatus,
+        true
       );
+      handleFilterChange(filter);
+      await Promise.all([loadOrders(), loadTotalCount()]);
+      showModal('info', 'Estado actualizado', message);
     } catch (error) {
       logger.error('Error actualizando estado:', error);
       showModal(
@@ -173,6 +156,8 @@ export default function AdminOrdersList() {
           ? error.message
           : 'No se pudo actualizar el estado del pedido. Por favor, intenta de nuevo.'
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -210,6 +195,14 @@ export default function AdminOrdersList() {
             </p>
           </div>
 
+          {import.meta.env.DEV && (
+            <a
+              href={'/admin/orders/' + trialId}
+              className="block rounded-xl p-4 bg-purple-100 text-purple-900 mb-5 font-bold"
+            >
+              Prueba local · Pack de 3 MINIYO · Abrir sin cobro →
+            </a>
+          )}
           {/* Filtros */}
           <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
             <h2 className="text-lg font-bold text-gray-800 mb-4">Filtrar por estado:</h2>
@@ -275,17 +268,17 @@ export default function AdminOrdersList() {
                       <div>
                         <p className="text-sm text-gray-500">Cliente</p>
                         <p className="font-bold text-gray-800">
-                          {order.shippingInfo.firstName} {order.shippingInfo.lastName}
+                          {order.shippingInfo?.firstName} {order.shippingInfo?.lastName}
                         </p>
-                        <p className="text-xs text-gray-500">{order.shippingInfo.email}</p>
+                        <p className="text-xs text-gray-500">{order.shippingInfo?.email}</p>
                       </div>
 
                       {/* Productos */}
                       <div>
-                        <p className="text-sm text-gray-500">Productos</p>
-                        <p className="font-bold text-gray-800">{order.items.length} item(s)</p>
+                        <p className="text-sm text-gray-500">Taller</p>
+                        <p className="font-bold text-gray-800">{workflow(order).label}</p>
                         <p className="text-xs text-gray-500">
-                          {order.items.reduce((sum, item) => sum + item.quantity, 0)} unidades
+                          {workflow(order).ready} de {order.items.length} trabajos terminados
                         </p>
                       </div>
 
@@ -315,12 +308,17 @@ export default function AdminOrdersList() {
                           </a>
                         </div>
                         <select
+                          disabled={saving}
                           value={order.status}
                           onChange={(e) => handleStatusChange(order.id!, e.target.value)}
                           className="px-3 py-2 border-2 border-gray-300 rounded-xl text-sm font-bold focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200 outline-none"
                         >
                           {Object.entries(statusLabels).map(([status, label]) => (
-                            <option key={status} value={status}>
+                            <option
+                              disabled={['paid', 'shipped', 'delivered'].includes(status)}
+                              key={status}
+                              value={status}
+                            >
                               {label}
                             </option>
                           ))}

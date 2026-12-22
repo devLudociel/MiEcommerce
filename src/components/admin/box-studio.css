@@ -1,0 +1,248 @@
+.bx-layout {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 26px;
+  align-items: start;
+}
+.bx-preview,
+.bx-form {
+  border-radius: 26px;
+  padding: 24px;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  background: white;
+}
+.bx-preview {
+  position: sticky;
+  top: calc(var(--header-height, 0px) + 10px);
+  background: #f9f6fc;
+  text-align: center;
+}
+.bx-stage {
+  height: clamp(330px, 58vh, 650px);
+  margin: 18px 0;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  overflow: hidden;
+  background-color: #f5eef6;
+  background-image: radial-gradient(#d7c9dd 0.85px, transparent 1px);
+  background-size: 14px 14px;
+}
+.bx-stage svg {
+  width: 93%;
+  height: 94%;
+  min-height: 0;
+  filter: drop-shadow(0 6px 6px #46164020);
+}
+.bx [role='group'],
+.bx-links,
+.bx-key,
+.bx-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bx [role='group'] {
+  padding: 4px;
+  border-radius: 16px;
+  background: #efeaf3;
+}
+.bx [role='group'] button,
+.bx-links button {
+  flex: 1;
+  border-radius: 12px;
+  padding: 10px 1px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.bx [role='group'] button[aria-pressed='true'] {
+  background: #401330;
+  color: #fff4ec;
+}
+.bx-key {
+  justify-content: center;
+  gap: 20px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.bx-key span:before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  border-top: 2px solid #d41469;
+  margin: 0 6px 4px 0;
+}
+.bx-key span:last-child:before {
+  border-top: 2px dashed #1c63cb;
+}
+.bx-key span:first-child:before {
+  border: 1px solid #c6b3cd;
+  height: 11px;
+  margin-bottom: 0;
+  background: #f5eef6;
+}
+.bx-preview p,
+.bx-form p {
+  font-size: 13px;
+  color: #675d6a;
+  overflow-wrap: anywhere;
+}
+.bx-preview p {
+  margin-top: 8px;
+}
+.bx-form,
+.bx-print {
+  display: grid;
+  gap: 14px;
+}
+.bx-form label {
+  display: grid;
+  gap: 5px;
+  font-weight: 700;
+  font-size: 14px;
+  min-width: 0;
+}
+.bx-form input:not([type='checkbox'], [type='range'], [type='file']),
+.bx-form select {
+  background: #fff;
+  border: 1px solid #dcd7df;
+  width: 100%;
+  border-radius: 12px;
+  padding: 11px;
+  font-size: 16px;
+  font-weight: 500;
+  max-width: 100%;
+}
+.bx-pair {
+  display: grid;
+  grid-template-columns: 1fr 85px;
+  gap: 10px;
+}
+.bx-colors {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 4px;
+}
+.bx-colors button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.bx-colors [aria-pressed='true'] {
+  outline: 2px solid #421333;
+  outline-offset: 2px;
+}
+.bx-colors select {
+  flex: 1;
+  min-width: 100px;
+}
+.bx-colors b {
+  font-size: 13px;
+}
+.bx-form .bx-file,
+.bx-form .bx-main {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  background: #ffeddf;
+  border: 1px dashed #de8b65;
+  padding: 14px;
+  cursor: pointer;
+  border-radius: 15px;
+  color: #652914;
+  font-size: 16px;
+  font-weight: bold;
+}
+.bx-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.bx-file:focus-within {
+  outline: 2px solid rebeccapurple;
+}
+.bx summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.bx details label {
+  margin: 12px 0;
+}
+.bx input {
+  accent-color: #651e54;
+}
+.bx details button,
+.bx-print label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bx-print {
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+}
+.bx-form .bx-main {
+  background: #401330;
+  border: none;
+  color: white;
+}
+.bx-links button {
+  border: 1px solid var(--edge);
+}
+@media (max-width: 850px) {
+  .bx-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .bx-preview {
+    position: static;
+  }
+  .bx-preview,
+  .bx-form {
+    padding: 14px;
+  }
+  .bx-stage {
+    height: 42vh;
+  }
+  .bx [role='group'] button {
+    font-size: clamp(11px, 3vw, 14px);
+  }
+  .bx-colors select {
+    flex: 1;
+    min-width: 100px;
+  }
+  .bx-colors b {
+    display: none;
+  }
+  .bx h1 {
+    font-size: 36px;
+  }
+}
+
+.bx-manual {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 18px;
+  background: #f5efff;
+  color: #381542;
+}
+.bx-form .bx-manual p {
+  margin: 0;
+  line-height: 1.5;
+}
+.bx-manual a {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.bx-manual input {
+  width: 100%;
+  min-width: 0;
+}

@@ -119,9 +119,8 @@ export function createDb() {
           data[name][id] = doc;
           return { id } as any;
         },
-        doc: (id: string) => buildDocRef(name, id),
-        where: (field: string, op: string, value: any) =>
-          buildQuery(name, [[field, op, value]]),
+        doc: (id = name + '_' + idSeq++) => buildDocRef(name, id),
+        where: (field: string, op: string, value: any) => buildQuery(name, [[field, op, value]]),
       } as any;
     },
   };

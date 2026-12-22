@@ -1,3 +1,4 @@
+import {workshopCollection} from '../../../lib/production/trial';
 import type { APIRoute } from 'astro';
 import { verifyAdminAuth } from '../../../lib/auth-helpers';
 import { getAdminDb } from '../../../lib/firebase-admin';
@@ -50,7 +51,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     // Get the order from Firestore
     const adminDb = getAdminDb();
-    const orderRef = adminDb.collection('orders').doc(orderId);
+    const orderRef = adminDb.collection(workshopCollection(orderId)).doc(orderId);
     const orderDoc = await orderRef.get();
 
     if (!orderDoc.exists) {
@@ -79,7 +80,7 @@ export const POST: APIRoute = async ({ request }) => {
     await orderRef.update({
       items: updatedItems,
       updatedAt: new Date(),
-    });
+    }, {lastUpdateTime:orderDoc.updateTime!});
 
     return new Response(
       JSON.stringify({

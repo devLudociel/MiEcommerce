@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import { useWishlist } from '../../store/wishlistStore';
+import { displayPrice, getFeaturedProduct } from '../../lib/featuredProducts';
+import { workshopCategory } from '../../lib/workshopCatalog';
 import { safeImageSrc } from '../../lib/placeholders';
 import { ensureUserDoc, saveWishlist } from '../../lib/userProfile';
 
 export default function WishlistPanel() {
   const wishlist = useWishlist();
+  const visible=wishlist.items.filter(p=>workshopCategory(p.slug));
   const [uid, setUid] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -29,6 +32,7 @@ export default function WishlistPanel() {
       await saveWishlist(
         uid,
         wishlist.items.map((i) => ({
+          ...(i.slug ? { slug: i.slug } : {}),
           id: String(i.id),
           name: i.name,
           price: i.price,
@@ -42,21 +46,21 @@ export default function WishlistPanel() {
 
   return (
     <div className="space-y-8 lg:mt-8">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-4 items-center justify-between mb-6">
         <div>
-          <h2 className="text-3xl font-bold text-gradient-primary">Mis Favoritos</h2>
-          <p className="text-gray-600 mt-2">{wishlist.items.length} productos guardados</p>
+          <h1>Favoritos</h1>
+          <p className="text-gray-600 mt-2">{visible.length} productos guardados</p>
         </div>
         <button
           disabled={!uid || saving}
           onClick={syncToCloud}
-          className="btn btn-primary disabled:opacity-60"
+          className="ia-cta disabled:opacity-60"
         >
           {saving ? 'Sincronizando…' : 'Guardar en mi cuenta'}
         </button>
       </div>
 
-      {wishlist.items.length === 0 ? (
+      {visible.length === 0 ? (
         <div className="card p-8 text-center">
           <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <svg
@@ -74,15 +78,15 @@ export default function WishlistPanel() {
             </svg>
           </div>
           <p className="text-gray-600 mb-4">No tienes productos en favoritos.</p>
-          <a href="/" className="btn btn-primary inline-block">
+          <a href="/productos" className="ia-cta">
             Explorar productos
           </a>
         </div>
       ) : (
         <div className="space-y-4">
-          {wishlist.items.map((p) => (
+          {visible.map((p) => (
             <div key={String(p.id)} className="card p-6">
-              <div className="flex items-center gap-4">
+              <div className="account-wish">
                 {p.image ? (
                   <img
                     src={safeImageSrc(p.image)}
@@ -93,18 +97,34 @@ export default function WishlistPanel() {
                   <div className="w-20 h-20 bg-gray-100 rounded-lg flex-shrink-0" />
                 )}
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-lg text-gray-900 truncate mb-1">{p.name}</h3>
-                  {typeof p.price === 'number' && (
-                    <p className="text-lg font-bold text-cyan-600">${p.price.toFixed(2)}</p>
+                  <h3 className="font-semibold text-lg text-gray-900 mb-1">{p.name}</h3>
+                  {getFeaturedProduct(p.slug)?.variablePrice ? (
+                    <p>Según talla y estampado</p>
+                  ) : p.slug === 'chuches-personalizadas' ? (
+                    <p>Según formato</p>
+                  ) : (
+                    typeof p.price === 'number' &&
+                    p.price > 0 &&
+                    workshopCategory(p.slug) && (
+                      <p>Desde {displayPrice(getFeaturedProduct(p.slug)?.price ?? p.price)}</p>
+                    )
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" className="btn btn-primary btn-sm">
-                    Ver
-                  </button>
+                  <a
+                    className="ia-cta"
+                    href={
+                      p.slug && workshopCategory(p.slug)
+                        ? '/producto/' + encodeURIComponent(p.slug)
+                        : '/productos?q=' + encodeURIComponent(p.name)
+                    }
+                  >
+                    {workshopCategory(p.slug) ? 'Ver' : 'Buscar'}
+                  </a>
                   <button
                     onClick={() => wishlist.remove(p.id)}
-                    className="btn btn-ghost btn-sm text-red-500"
+                    className="text-sm underline"
+                    aria-label={'Eliminar ' + p.name}
                   >
                     Eliminar
                   </button>

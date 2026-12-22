@@ -2,12 +2,12 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LoginPanel from '../components/auth/LoginPanel.tsx';
 
-// SEO Optimizado
+import '../styles/account.css';
 const title = 'Iniciar Sesión - Accede a tu Cuenta | ImprimeArte';
 const description = 'Accede a tu cuenta de ImprimeArte. Gestiona tus pedidos, guarda diseños, accede a ofertas exclusivas. Registro rápido y seguro. Tienda de personalización en Los Llanos de Aridane, Canarias.';
-const ogImage = '/og-login.jpg';
+const ogImage = '/tienda/bolsa.webp';
 ---
 
 <BaseLayout title={title} description={description} ogImage={ogImage}>
-  <LoginPanel client:load />
+  <LoginPanel client:only="react"><p slot="fallback">Preparando el acceso…</p></LoginPanel>
 </BaseLayout>

@@ -1,0 +1,97 @@
+.oj {
+  background: #fff;
+  border: 1px solid #e6deea;
+  border-radius: 20px;
+  padding: clamp(14px, 3vw, 26px);
+  margin: 16px 0 24px;
+  color: #271a33;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.oj .oj-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.oj small {
+  color: #785493;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  font-weight: 800;
+}
+.oj h2 {
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 850;
+  margin: 3px 0;
+  line-height: 1.2;
+}
+.oj .oj-top :is(a, button) {
+  border-radius: 24px;
+  padding: 12px 19px;
+  background: #401444;
+  color: white;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.oj button:disabled {
+  opacity: 0.5;
+}
+.oj ol {
+  display: flex;
+  gap: 5px;
+  margin: 18px 0 12px;
+  list-style: none;
+  padding: 0;
+}
+.oj li {
+  flex: 1;
+  min-width: 0;
+  border-top: 6px solid #ece8f0;
+  padding-top: 7px;
+  font-size: clamp(10px, 2.6vw, 14px);
+  color: #675b71;
+  text-align: center;
+}
+.oj li[data-done='true'] {
+  border-color: #27a98a;
+  color: #136953;
+}
+.oj li[aria-current='step'] {
+  border-color: #723cb6;
+  color: #572492;
+  font-weight: 800;
+}
+.oj p {
+  font-size: 14px;
+  margin: 6px 0 0;
+  color: #51465c;
+}
+@media (max-width: 480px) {
+  .oj ol {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .oj li {
+    line-height: 1.25;
+    font-size: 11px;
+  }
+  .oj li[aria-current='step'] {
+    grid-column: span 2;
+  }
+  .oj ol:has(li:nth-child(5)) {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .oj li {
+    overflow-wrap: normal;
+  }
+  .oj li:not([aria-current]) {
+    font-size: 0;
+  }
+  .oj li:not([aria-current])::after {
+    content: counter(list-item);
+    font-size: 12px;
+  }
+}

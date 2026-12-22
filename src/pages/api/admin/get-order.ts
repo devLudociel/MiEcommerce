@@ -1,3 +1,4 @@
+import {workshopCollection} from '../../../lib/production/trial';
 import type { APIRoute } from 'astro';
 import { getAdminDb } from '../../../lib/firebase-admin';
 import { verifyAdminAuth, logErrorSafely, createErrorResponse } from '../../../lib/auth-helpers';
@@ -25,7 +26,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     }
 
     const db = getAdminDb();
-    const snap = await db.collection('orders').doc(String(id)).get();
+    const snap = await db.collection(workshopCollection(id)).doc(String(id)).get();
 
     if (!snap.exists) {
       return createErrorResponse('Pedido no encontrado', 404);

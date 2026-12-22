@@ -1,4 +1,3 @@
-import React from 'react';
 import { Check } from 'lucide-react';
 import type {
   ConfiguratorStepId,
@@ -16,8 +15,19 @@ const FIXED_STEP_LABELS: Partial<Record<string, string>> = {
 function getStepLabel(
   step: ConfiguratorStepId,
   optionGroups?: OptionGroup[],
-  attributes?: ProductConfiguratorAttribute[],
+  attributes?: ProductConfiguratorAttribute[]
 ): string {
+  const short: Record<string, string> = {
+    tamano: 'Tamaño',
+    color_caja: 'Caja',
+    nombre_caja: 'Nombre',
+    mensaje_caja: 'Mensaje',
+    detalles: 'Detalles',
+    print_type: 'Técnica',
+    print_colors: 'Colores',
+  };
+  const key = step.split(':')[1] ?? '';
+  if (short[key]) return short[key]!;
   if (step.startsWith('option:')) {
     const groupId = step.slice(7);
     return optionGroups?.find((g) => g.id === groupId)?.label ?? groupId;
@@ -59,7 +69,9 @@ export default function StepProgress({
           />
         </div>
         <div className="flex items-center justify-between px-0.5">
-          <span className="text-xs text-gray-400">Paso {currentStep + 1} de {steps.length}</span>
+          <span className="text-xs text-gray-400">
+            Paso {currentStep + 1} de {steps.length}
+          </span>
           <span className="text-xs font-semibold text-indigo-600">
             {steps[currentStep] ? getStepLabel(steps[currentStep], optionGroups, attributes) : ''}
           </span>
@@ -83,30 +95,33 @@ export default function StepProgress({
                 onClick={() => isClickable && onStepClick(index)}
                 disabled={!isClickable}
                 className={`
-                  flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all
-                  ${isCurrent
-                    ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500'
-                    : isCompleted
-                      ? 'text-indigo-600 hover:bg-indigo-50 cursor-pointer'
-                      : 'text-gray-400 cursor-default'
+                  flex items-center gap-2 px-1.5 py-2 rounded-lg text-sm font-medium transition-all
+                  ${
+                    isCurrent
+                      ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500'
+                      : isCompleted
+                        ? 'text-indigo-600 hover:bg-indigo-50 cursor-pointer'
+                        : 'text-gray-400 cursor-default'
                   }
                 `}
+                aria-label={getStepLabel(step, optionGroups, attributes)}
                 aria-current={isCurrent ? 'step' : undefined}
               >
                 <span
                   className={`
                     flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold shrink-0
-                    ${isCurrent
-                      ? 'bg-indigo-600 text-white'
-                      : isCompleted
-                        ? 'bg-indigo-100 text-indigo-600'
-                        : 'bg-gray-200 text-gray-500'
+                    ${
+                      isCurrent
+                        ? 'bg-indigo-600 text-white'
+                        : isCompleted
+                          ? 'bg-indigo-100 text-indigo-600'
+                          : 'bg-gray-200 text-gray-500'
                     }
                   `}
                 >
                   {isCompleted ? <Check className="w-4 h-4" /> : index + 1}
                 </span>
-                <span className="hidden lg:inline">
+                <span className="hidden xl:inline">
                   {getStepLabel(step, optionGroups, attributes)}
                 </span>
               </button>

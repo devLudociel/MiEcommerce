@@ -14,9 +14,9 @@ export default function StripeProvider({ children }: StripeProviderProps) {
   const appearance = {
     theme: 'stripe' as const,
     variables: {
-      colorPrimary: '#06b6d4',
+      colorPrimary: '#bd1454',
       colorBackground: '#ffffff',
-      colorText: '#1e293b',
+      colorText: '#19181d',
       colorDanger: '#ef4444',
       fontFamily: 'system-ui, -apple-system, sans-serif',
       borderRadius: '12px',

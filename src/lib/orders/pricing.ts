@@ -1,3 +1,7 @@
+import {workshopCategory} from '../workshopCatalog';
+import {acceptsShippingCoupon,deliveryRate,shippingCharge} from '../deliveryRates';
+import { workshopConfig } from '../configurator/workshop';
+import { priceWorkshopItems } from './workshopPricing';
 import type { BundleDiscount, AppliedBundleDiscount } from '../../types/firebase';
 import type { CustomizationField, CustomizationSchema } from '../../types/customization';
 import { getAdminDb } from '../firebase-admin';
@@ -53,8 +57,6 @@ interface ProductInfo {
   categoryId?: string;
   tags?: string[];
 }
-
-const MONEY_PRECISION = 2;
 
 function roundMoney(value: number): number {
   const numeric = Number.isFinite(value) ? value : 0;
@@ -258,9 +260,7 @@ function getCustomizationPricing(
           ? valueEntry?.value
           : [valueEntry?.value];
         for (const selected of selectedValues) {
-          const color = config.availableColors?.find(
-            (opt) => String(opt.id) === String(selected)
-          );
+          const color = config.availableColors?.find((opt) => String(opt.id) === String(selected));
           if (color && color.priceModifier !== undefined) {
             const priceModifier = Number(color.priceModifier ?? 0);
             if (Number.isFinite(priceModifier)) {
@@ -277,8 +277,10 @@ function getCustomizationPricing(
 
   return {
     modifier: roundMoney(modifierTotal),
-    unitPriceOverride: unitPriceOverride && Number.isFinite(unitPriceOverride) ? unitPriceOverride : undefined,
-    quantityOverride: quantityOverride && Number.isFinite(quantityOverride) ? quantityOverride : undefined,
+    unitPriceOverride:
+      unitPriceOverride && Number.isFinite(unitPriceOverride) ? unitPriceOverride : undefined,
+    quantityOverride:
+      quantityOverride && Number.isFinite(quantityOverride) ? quantityOverride : undefined,
   };
 }
 
@@ -376,9 +378,7 @@ function applyDiscountType(
       }
 
       result.savedAmount = roundMoney(saved);
-      result.originalPrice = roundMoney(
-        items.reduce((sum, i) => sum + i.price * i.quantity, 0)
-      );
+      result.originalPrice = roundMoney(items.reduce((sum, i) => sum + i.price * i.quantity, 0));
       result.discountedPrice = roundMoney(result.originalPrice - result.savedAmount);
       break;
     }
@@ -402,9 +402,7 @@ function applyDiscountType(
       }
 
       result.savedAmount = roundMoney(saved);
-      result.originalPrice = roundMoney(
-        items.reduce((sum, i) => sum + i.price * i.quantity, 0)
-      );
+      result.originalPrice = roundMoney(items.reduce((sum, i) => sum + i.price * i.quantity, 0));
       result.discountedPrice = roundMoney(result.originalPrice - result.savedAmount);
       break;
     }
@@ -496,11 +494,13 @@ function calculateBundleDiscounts(
   return { totalDiscount: roundMoney(totalDiscount), appliedDiscounts };
 }
 
-async function getActiveBundleDiscounts(db: ReturnType<typeof getAdminDb>): Promise<BundleDiscount[]> {
+async function getActiveBundleDiscounts(
+  db: ReturnType<typeof getAdminDb>
+): Promise<BundleDiscount[]> {
   const snapshot = await db.collection('bundleDiscounts').where('active', '==', true).get();
   const now = new Date();
   return snapshot.docs
-    .map((doc) => ({ id: doc.id, ...doc.data() } as BundleDiscount))
+    .map((doc) => ({ id: doc.id, ...doc.data() }) as BundleDiscount)
     .filter((discount) => {
       const startDate = toDate(discount.startDate) || new Date(0);
       const endDate = toDate(discount.endDate) || new Date(9999, 11, 31);
@@ -555,7 +555,7 @@ async function getCouponDiscount(
       .where('active', '==', true)
       .get();
     if (!querySnap.empty) {
-      const snap = querySnap.docs[0];
+      const snap = querySnap.docs[0]!;
       couponDoc = { id: snap.id, data: (snap.data() || {}) as Record<string, unknown> };
     }
   }
@@ -652,7 +652,6 @@ async function getShippingCost(
   freeShipping: boolean
 ): Promise<number> {
   if (!shippingInfo) return 0;
-  if (freeShipping) return 0;
   const methodId = normalizeString(shippingInfo.shippingMethodId);
   if (!methodId) {
     throw new Error('Shipping method is required.');
@@ -663,7 +662,9 @@ async function getShippingCost(
 
   const zonesSnap = await db.collection('shipping_zones').where('active', '==', true).get();
   const zones = zonesSnap.docs
-    .map((doc) => ({ id: doc.id, ...(doc.data() as Record<string, unknown>) }))
+    .map<
+      Record<string, unknown> & { id: string }
+    >((doc) => ({ id: doc.id, ...(doc.data() as Record<string, unknown>) }))
     .sort((a, b) => Number(b.priority || 0) - Number(a.priority || 0));
 
   const isPostalCodeInRange = (code: string, ranges: string[]): boolean => {
@@ -672,7 +673,8 @@ async function getShippingCost(
     for (const range of ranges) {
       if (range.includes('-')) {
         const [start, end] = range.split('-').map((s) => parseInt(s.trim(), 10));
-        if (numeric >= start && numeric <= end) return true;
+        if (start !== undefined && end !== undefined && numeric >= start && numeric <= end)
+          return true;
       } else if (range.includes(',')) {
         const codes = range.split(',').map((s) => parseInt(s.trim(), 10));
         if (codes.includes(numeric)) return true;
@@ -691,7 +693,7 @@ async function getShippingCost(
     }
     const provinces = Array.isArray(zone.provinces) ? zone.provinces : [];
     if (normalizedProvince && provinces.length > 0) {
-      return provinces.some((p) => String(p).toLowerCase().trim() === normalizedProvince);
+      return provinces.some((p: unknown) => String(p).toLowerCase().trim() === normalizedProvince);
     }
     return false;
   });
@@ -705,7 +707,7 @@ async function getShippingCost(
     throw new Error('Shipping method not found.');
   }
 
-  const method = methodSnap.data() as Record<string, unknown>;
+  const method = deliveryRate(methodSnap.data() as Record<string, unknown>);
   if (!method?.active) {
     throw new Error('Shipping method is inactive.');
   }
@@ -715,16 +717,12 @@ async function getShippingCost(
     throw new Error('Shipping method does not match the selected zone.');
   }
 
-  const threshold = Number(method.freeShippingThreshold ?? 0);
-  if (threshold > 0 && cartSubtotal >= threshold) {
-    return 0;
-  }
-
   const basePrice = Number(method.basePrice ?? 0);
   if (!Number.isFinite(basePrice) || basePrice < 0) {
     throw new Error('Invalid shipping price.');
   }
-  return roundMoney(basePrice);
+  if (freeShipping && acceptsShippingCoupon(method.name)) return 0;
+  return roundMoney(shippingCharge(basePrice, method.freeShippingThreshold, cartSubtotal));
 }
 
 interface WalletDiscountResult {
@@ -740,8 +738,7 @@ async function getWalletDiscount(
   totalBeforeWallet: number
 ): Promise<WalletDiscountResult> {
   if (!useWallet) return { discount: 0, promoDiscount: 0, promoMinPurchase: 50 };
-  if (!userId || userId === 'guest')
-    return { discount: 0, promoDiscount: 0, promoMinPurchase: 50 };
+  if (!userId || userId === 'guest') return { discount: 0, promoDiscount: 0, promoMinPurchase: 50 };
   const walletSnap = await db.collection('wallets').doc(userId).get();
   if (!walletSnap.exists) return { discount: 0, promoDiscount: 0, promoMinPurchase: 50 };
 
@@ -765,16 +762,16 @@ async function getWalletDiscount(
   };
 }
 
-export async function calculateOrderPricing(
-  input: OrderPricingInput
-): Promise<OrderPricingResult> {
+export async function calculateOrderPricing(input: OrderPricingInput): Promise<OrderPricingResult> {
   const db = getAdminDb();
   const items = Array.isArray(input.items) ? input.items : [];
   if (items.length === 0) {
     throw new Error('Order must include at least one item.');
   }
 
-  const productIds = [...new Set(items.map((item) => normalizeString(item.productId)).filter(Boolean))];
+  const productIds = [
+    ...new Set(items.map((item) => normalizeString(item.productId)).filter(Boolean)),
+  ];
   const productSnaps = await Promise.all(
     productIds.map((id) => db.collection('products').doc(id).get())
   );
@@ -783,12 +780,12 @@ export async function calculateOrderPricing(
   const productInfoMap = new Map<string, ProductInfo>();
 
   productSnaps.forEach((snap, idx) => {
-    const id = productIds[idx];
+    const id = productIds[idx]!;
     if (!snap.exists) {
       throw new Error(`Product not found: ${id}`);
     }
     const data = (snap.data() || {}) as Record<string, unknown>;
-    if (data.active === false) {
+    if (data.active === false || (typeof data.slug==="string" && !workshopCategory(data.slug))) {
       throw new Error(`Product inactive: ${id}`);
     }
     productMap.set(id, data);
@@ -811,13 +808,46 @@ export async function calculateOrderPricing(
     schemaMap.set(productId, schema);
   }
 
-  const pricedItems: PricedOrderItem[] = items.map((item) => {
+  // Las dos fichas destacadas usan los atributos del configurador v2.
+  // Se releen las tarifas del taller sin confiar en el precio del navegador.
+  const configs = new Map<string, ReturnType<typeof workshopConfig>>();
+  await Promise.all(
+    productIds.map(async (id) => {
+      const data = productMap.get(id)!;
+      if (
+        data.slug !== 'figuras-personalizadas-3d' &&
+        data.slug !== 'camiseta-personalizada-100-algodon-disena-la-tuya'
+      )
+        return;
+      const raw =
+        data.configurator ??
+        (
+          await db
+            .collection('product_configurators')
+            .doc(normalizeString(data.configuratorId))
+            .get()
+        ).data()?.configurator;
+      if (!raw) throw Error('Configuración del producto no disponible');
+      configs.set(id, workshopConfig(data.slug,raw));
+    })
+  );
+  const workshop = priceWorkshopItems(items, configs);
+  const pricedItems: PricedOrderItem[] = items.map((item, index) => {
     const productId = normalizeString(item.productId);
     const data = productMap.get(productId) || {};
+    const line = workshop[index];
+    if (line)
+      return {
+        ...item,
+        productId,
+        name: normalizeString(data.name) || productId,
+        price: line.unitPrice,
+        lineTotal: line.lineTotal,
+      };
     const baseUnitPrice = resolveUnitPrice(data, item.variantId);
     const customization = item.customization as Record<string, unknown> | undefined;
     const needsSchema = hasCustomizationValues(customization);
-    const schema = needsSchema ? schemaMap.get(productId) ?? null : null;
+    const schema = needsSchema ? (schemaMap.get(productId) ?? null) : null;
     if (needsSchema && !schema) {
       throw new Error(`Customization schema not found for product: ${productId}`);
     }
@@ -826,7 +856,8 @@ export async function calculateOrderPricing(
     const effectiveBase = overrideBase && overrideBase > 0 ? overrideBase : baseUnitPrice;
     const unitPrice = roundMoney(effectiveBase + customizationPricing.modifier);
     const quantityRaw = Number(item.quantity);
-    const sanitizedQuantity = Number.isFinite(quantityRaw) && quantityRaw > 0 ? Math.floor(quantityRaw) : 1;
+    const sanitizedQuantity =
+      Number.isFinite(quantityRaw) && quantityRaw > 0 ? Math.floor(quantityRaw) : 1;
     const quantity =
       customizationPricing.quantityOverride && customizationPricing.quantityOverride > 0
         ? Math.floor(customizationPricing.quantityOverride)
@@ -880,6 +911,7 @@ export async function calculateOrderPricing(
     couponResult.freeShipping
   );
 
+  const omitCoupon = couponResult.freeShipping && shippingCost > 0;
   const totalBeforeWallet = roundMoney(subtotalAfterDiscount + shippingCost + tax);
   const walletInfo = await getWalletDiscount(
     db,
@@ -897,9 +929,9 @@ export async function calculateOrderPricing(
     bundleDiscount,
     bundleDiscountDetails: bundleResult.appliedDiscounts,
     couponDiscount,
-    couponCode: couponResult.couponCode,
-    couponId: couponResult.couponId,
-    freeShipping: couponResult.freeShipping,
+    couponCode: omitCoupon ? undefined : couponResult.couponCode,
+    couponId: omitCoupon ? undefined : couponResult.couponId,
+    freeShipping: !omitCoupon && couponResult.freeShipping,
     shippingCost,
     tax,
     taxRate: taxInfo.rate,

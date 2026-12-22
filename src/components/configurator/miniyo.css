@@ -1,0 +1,174 @@
+.my-views {
+  margin: 0 0 12px;
+  text-align: center;
+}
+.my-views > div {
+  flex-wrap:wrap;
+  display: flex;
+  padding: 4px;
+  background: #f4f0f8;
+  border-radius: 20px;
+  gap: 3px;
+}
+.my-views button {
+  flex: 1 0 70px;
+  padding: 7px 0;
+  font-weight: 700;
+  font-size: clamp(12px, 1.3vw, 15px);
+  border-radius: 18px;
+  color: #513c61;
+}
+.my-views button[aria-pressed='true'] {
+  background: #321740;
+  color: white;
+}
+.my-views p {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #63566a;
+  margin: 8px 0 0;
+}
+.my-picker {
+  margin: 28px 0 18px;
+}
+.my-editions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.my-editions button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  line-height: 1.4;
+  border: 1px solid #dcd5e0;
+  border-radius: 17px;
+  padding: 17px 0 12px;
+  color: #281431;
+  transition: background 0.15s;
+}
+.my-editions button:hover {
+  background: #faf6ff;
+}
+.my-editions button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px #7136ac;
+  border-color: #7136ac;
+  background: #f2e8ff;
+  color: #54208c;
+}
+.my-editions small {
+  position: absolute;
+  top: -11px;
+  background: #6831a3;
+  color: white;
+  padding: 3px 8px;
+  border-radius: 13px;
+  font-size: clamp(10px, 1vw, 12px);
+  font-weight: 750;
+}
+.my-editions strong {
+  font-size: clamp(14px, 1.45vw, 18px);
+}
+.my-editions span {
+  font-size: 14px;
+}
+.my-editions b {
+  font-size: clamp(16px, 1.65vw, 22px);
+  letter-spacing: -0.04em;
+}
+.my-includes {
+  padding: 13px 16px;
+  margin-top: 12px;
+  background: #faf6ff;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #442654;
+}
+.my-includes p {
+  margin: 4px 0 0;
+}
+.ia-gallery .group > div > img[src*='miniyo-'],
+.st-hero:has(img[src*='miniyo-']) {
+  height: auto;
+  aspect-ratio: 1.5;
+  width: 100%;
+}
+.st .my-extras {
+  margin: 16px 0;
+}
+.st .my-extras button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: 10px 0;
+  gap: 9px;
+  border-bottom: 1px solid #e8e1ea;
+  font-size: 15px;
+}
+.my-extras button b {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.my-extras button:before {
+  content: '';
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #b8acbf;
+  text-align: center;
+  border-radius: 6px;
+  line-height: 18px;
+}
+.my-extras button[aria-pressed='true']:before {
+  content: '✓';
+  background: #653099;
+  color: white;
+}
+@media (max-width: 370px) {
+  .my-editions {
+    gap: 4px;
+  }
+  .my-editions small {
+    padding-inline: 3px;
+  }
+}
+.ia-gallery .group > div:has(img[src*='miniyo-']) > :is(.bottom-4, button) {
+  display: none;
+}
+.ia-gallery .group:hover img[src*='miniyo-'].scale-100 {
+  transform: none;
+  scale: 1;
+}
+@media (max-width: 767px) {
+  .ia-gallery:has(.my-views button:last-child[aria-pressed='false']) .grid,
+  .st aside:has(.my-views button:last-child[aria-pressed='false']) .st-album {
+    display: none;
+  }
+  .st aside:has(.my-views) {
+    margin-bottom: 14px;
+  }
+  .ia-product-layout:has(.my-picker) {
+    gap: 14px;
+  }
+  .ia-product-info:has(.my-picker) h1 {
+    font-size: clamp(20px, 6.6vw, 30px);
+    margin: 7px 0;
+  }
+  .ia-product-info:has(.my-picker) .ia-product-intro {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .my-views button {
+    font-size: clamp(11px, 3.2vw, 14px);
+  }
+  .my-views p {
+    font-size: 12px;
+  }
+  .my-views {
+    margin-bottom: 7px;
+  }
+}
+

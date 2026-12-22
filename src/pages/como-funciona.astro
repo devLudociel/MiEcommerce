@@ -1,4 +1,5 @@
 ---
+import {deliverySummary} from '../lib/deliveryRates';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HowItWorks from '../components/sections/HowItWorks.tsx';
 import FooterComponent from '../components/sections/Footer.tsx';
@@ -53,7 +54,7 @@ const description = 'Descubre lo fácil que es personalizar tus productos con Im
           <div class="space-y-4">
             <details class="bg-gray-50 rounded-lg p-4 cursor-pointer hover:bg-gray-100 transition">
               <summary class="font-semibold text-gray-800">¿Cuánto tarda el envío?</summary>
-              <p class="mt-2 text-gray-600">Los envíos normales tardan 3-5 días laborables. Ofrecemos envío express en 24-48h por un coste adicional.</p>
+              <p class="mt-2 text-gray-600">{deliverySummary}. El transporte comienza al terminar la fabricación.</p>
             </details>
 
             <details class="bg-gray-50 rounded-lg p-4 cursor-pointer hover:bg-gray-100 transition">

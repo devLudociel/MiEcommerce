@@ -50,7 +50,8 @@ const INTERNAL_API_SECRET = import.meta.env.INTERNAL_API_SECRET || '';
 
 const resend = new Resend(import.meta.env.RESEND_API_KEY);
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = ({request}) => handleEmailRequest(request);
+export const handleEmailRequest = async (request: Request) => {
   logger.info('📧 API send-email: Solicitud recibida');
 
   // SECURITY FIX CRIT-003: Rate limiting

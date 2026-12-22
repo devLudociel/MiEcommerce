@@ -1,242 +1,175 @@
-// src/components/checkout/ShippingSelector.tsx
-// Componente para seleccionar método de envío en el checkout
-
-import { useState, useEffect } from 'react';
-import { Truck, Clock, Gift, MapPin, AlertCircle, Loader2 } from 'lucide-react';
+import { acceptsShippingCoupon } from '../../lib/deliveryRates';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Loader2, MapPin, Store, Truck } from 'lucide-react';
 import {
   calculateShipping,
   isCanaryIslandsPostalCode,
   type ShippingQuote,
-  type ShippingAddress,
 } from '../../lib/shipping';
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-interface ShippingSelectorProps {
+interface QuoteRequest {
   postalCode: string;
-  province?: string;
-  cartTotal: number;
-  cartWeight?: number;
-  selectedMethodId?: string;
-  onSelectMethod: (quote: ShippingQuote | null) => void;
-  className?: string;
+  province: string;
+  subtotal: number;
 }
 
-// ============================================================================
-// COMPONENT
-// ============================================================================
+interface QuoteResult {
+  request: QuoteRequest;
+  options: ShippingQuote[];
+  error?: string;
+}
 
-export default function ShippingSelector({
-  postalCode,
-  province,
-  cartTotal,
-  cartWeight,
-  selectedMethodId,
-  onSelectMethod,
-  className = '',
-}: ShippingSelectorProps) {
-  const [quotes, setQuotes] = useState<ShippingQuote[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+// Firestore guarda nombres de método configurables, sin una bandera de recogida.
+function isPickup(quote: ShippingQuote) {
+  return /recogida|recoger|retiro|retirar|pick[ -]?up/i.test(quote.methodName);
+}
 
-  // Cargar opciones de envío cuando cambia el código postal
+export const euro = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+
+export function useDelivery(postalCode: string, province: string, subtotal: number) {
+  const [result, setResult] = useState<QuoteResult | null>(null);
+  const [choice, setChoice] = useState<{ postalCode: string; methodId: string } | null>(null);
+  const [retry, setRetry] = useState(0);
+  const request = useMemo(
+    () => ({ postalCode, province, subtotal }),
+    [postalCode, province, subtotal]
+  );
+  const complete = /^\d{5}$/.test(postalCode);
+  const valid = complete && isCanaryIslandsPostalCode(postalCode);
+
   useEffect(() => {
-    const loadShippingOptions = async () => {
-      // Validar código postal
-      if (!postalCode || postalCode.length < 5) {
-        setQuotes([]);
-        setError(null);
-        setIsValidPostalCode(false);
-        onSelectMethod(null);
-        return;
-      }
-
-      // Verificar si es de Canarias
-      const isCanary = isCanaryIslandsPostalCode(postalCode);
-      if (!isCanary) {
-        setQuotes([]);
-        setError('Lo sentimos, actualmente solo realizamos envíos a las Islas Canarias.');
-        onSelectMethod(null);
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-
+    if (!valid) return;
+    let cancelled = false;
+    const load = async () => {
       try {
-        const address: ShippingAddress = {
-          postalCode,
-          province,
-        };
-
-        const shippingQuotes = await calculateShipping(address, cartTotal, cartWeight);
-
-        if (shippingQuotes.length === 0) {
-          setError(
-            'No hay métodos de envío disponibles para tu zona. Por favor, contacta con nosotros.'
-          );
-          setQuotes([]);
-          onSelectMethod(null);
-        } else {
-          setQuotes(shippingQuotes);
-
-          // Auto-seleccionar el método más barato si no hay ninguno seleccionado
-          if (!selectedMethodId) {
-            const cheapest = shippingQuotes.reduce((min, q) => (q.price < min.price ? q : min));
-            onSelectMethod(cheapest);
-          } else {
-            // Mantener la selección actual si existe
-            const currentSelection = shippingQuotes.find((q) => q.methodId === selectedMethodId);
-            if (currentSelection) {
-              onSelectMethod(currentSelection);
-            } else {
-              // Si el método seleccionado ya no está disponible, seleccionar el más barato
-              const cheapest = shippingQuotes.reduce((min, q) => (q.price < min.price ? q : min));
-              onSelectMethod(cheapest);
-            }
-          }
+        const options = await calculateShipping({ postalCode, province }, subtotal);
+        if (!cancelled) {
+          setResult({
+            request,
+            options,
+            error: options.length
+              ? undefined
+              : 'No encontramos opciones para esta zona. Comprueba el código postal o contáctanos.',
+          });
         }
-      } catch (err) {
-        console.error('[ShippingSelector] Error:', err);
-        setError('Error al calcular los costes de envío. Por favor, inténtalo de nuevo.');
-        setQuotes([]);
-        onSelectMethod(null);
-      } finally {
-        setLoading(false);
+      } catch {
+        if (!cancelled) {
+          setResult({
+            request,
+            options: [],
+            error: 'No hemos podido calcular la entrega. Inténtalo otra vez.',
+          });
+        }
       }
     };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [request, valid, retry, postalCode, province, subtotal]);
 
-    loadShippingOptions();
-  }, [postalCode, province, cartTotal, cartWeight, onSelectMethod, selectedMethodId]);
-
-  const handleSelectMethod = (quote: ShippingQuote) => {
-    onSelectMethod(quote);
+  // Nunca reutilizar la tarifa anterior entre un cambio de dirección o cantidad y la respuesta.
+  const current = result?.request === request ? result : null;
+  const quotes = current?.options ?? [];
+  const selected =
+    choice?.postalCode === postalCode
+      ? quotes.find((q) => q.methodId === choice.methodId)
+      : undefined;
+  // La recogida requiere una decisión explícita, aunque sea la opción más barata.
+  const selectedQuote =
+    selected ?? (quotes.length === 1 && quotes[0] && !isPickup(quotes[0]) ? quotes[0] : null);
+  return {
+    quotes,
+    selectedQuote,
+    loading: valid && !current,
+    error:
+      complete && !valid
+        ? 'Por ahora solo realizamos envíos a las Islas Canarias.'
+        : current?.error,
+    canRetry: valid,
+    reload: () => {
+      setResult(null);
+      setRetry((value) => value + 1);
+    },
+    select: (methodId: string) => setChoice({ postalCode, methodId }),
   };
+}
 
-  // No mostrar nada si no hay código postal
-  if (!postalCode || postalCode.length < 5) {
-    return (
-      <div className={`p-4 bg-gray-50 rounded-lg border border-gray-200 ${className}`}>
-        <div className="flex items-center gap-2 text-gray-500">
-          <MapPin className="w-5 h-5" />
-          <span>Introduce tu código postal para ver las opciones de envío</span>
-        </div>
-      </div>
-    );
-  }
+interface ShippingSelectorProps {
+  delivery: ReturnType<typeof useDelivery>;
+  freeShipping?: boolean;
+}
 
-  // Loading state
-  if (loading) {
-    return (
-      <div className={`p-4 bg-gray-50 rounded-lg border border-gray-200 ${className}`}>
-        <div className="flex items-center gap-2 text-gray-500">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span>Calculando opciones de envío...</span>
-        </div>
-      </div>
-    );
-  }
+export default function ShippingSelector({ delivery, freeShipping }: ShippingSelectorProps) {
+  const { quotes, selectedQuote, loading, error, canRetry, reload, select } = delivery;
 
-  // Error state
   if (error) {
     return (
-      <div className={`p-4 bg-red-50 rounded-lg border border-red-200 ${className}`}>
-        <div className="flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-red-800">Envío no disponible</p>
-            <p className="text-sm text-red-600 mt-1">{error}</p>
-          </div>
+      <div className="flex items-start gap-3 text-sm text-red-800" role="alert">
+        <AlertCircle size={20} className="shrink-0" aria-hidden="true" />
+        <div>
+          <p>{error}</p>
+          {canRetry && (
+            <button type="button" className="min-h-11 font-bold underline" onClick={reload}>
+              Reintentar
+            </button>
+          )}
         </div>
       </div>
     );
   }
 
-  // No quotes available
-  if (quotes.length === 0) {
+  if (loading || !quotes.length) {
     return (
-      <div className={`p-4 bg-amber-50 rounded-lg border border-amber-200 ${className}`}>
-        <div className="flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-amber-800">Sin opciones de envío</p>
-            <p className="text-sm text-amber-600 mt-1">
-              No encontramos métodos de envío para tu zona. Contacta con nosotros para más
-              información.
-            </p>
-          </div>
-        </div>
+      <div className="flex items-center gap-3 text-sm text-gray-600" role="status">
+        {loading ? (
+          <Loader2 size={20} className="shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        ) : (
+          <MapPin size={20} className="shrink-0" aria-hidden="true" />
+        )}
+        <span>
+          {loading
+            ? 'Calculando opciones de entrega…'
+            : 'Introduce tu código postal para conocer las opciones y el coste de entrega.'}
+        </span>
       </div>
     );
   }
 
-  // Render shipping options
   return (
-    <div className={`space-y-3 ${className}`}>
-      <div className="flex items-center gap-2 text-gray-700 font-medium">
-        <Truck className="w-5 h-5" />
-        <span>Método de envío</span>
-      </div>
-
-      <div className="space-y-2">
-        {quotes.map((quote) => (
-          <label
-            key={quote.methodId}
-            className={`flex items-start gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${
-              selectedMethodId === quote.methodId
-                ? 'border-cyan-500 bg-cyan-50'
-                : 'border-gray-200 hover:border-gray-300 bg-white'
-            }`}
-          >
+    <fieldset className="space-y-3">
+      <legend className="sr-only">Opciones de entrega</legend>
+      {quotes.map((quote) => {
+        const Icon = isPickup(quote) ? Store : Truck;
+        const price = freeShipping && acceptsShippingCoupon(quote.methodName) ? 0 : quote.price;
+        return (
+          <label key={quote.methodId} className="checkout-option">
             <input
               type="radio"
               name="shipping_method"
               value={quote.methodId}
-              checked={selectedMethodId === quote.methodId}
-              onChange={() => handleSelectMethod(quote)}
-              className="mt-1 w-4 h-4 text-cyan-500 focus:ring-cyan-500"
+              checked={selectedQuote?.methodId === quote.methodId}
+              onChange={() => select(quote.methodId)}
             />
-            <div className="flex-1">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-gray-900">{quote.methodName}</span>
-                <span
-                  className={`font-semibold ${quote.isFree ? 'text-green-600' : 'text-gray-900'}`}
-                >
-                  {quote.isFree ? (
-                    <span className="flex items-center gap-1">
-                      <Gift className="w-4 h-4" />
-                      ¡Gratis!
-                    </span>
-                  ) : (
-                    `${quote.price.toFixed(2)}€`
-                  )}
-                </span>
-              </div>
+            <Icon size={20} className="hidden sm:block shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 font-semibold">
+                <span>{quote.methodName}</span>
+                <span>{price === 0 ? 'Sin coste' : euro.format(price)}</span>
+              </span>
               {quote.description && (
-                <p className="text-sm text-gray-500 mt-0.5">{quote.description}</p>
+                <span className="block text-sm text-gray-600 mt-1">{quote.description}</span>
               )}
-              <div className="flex items-center gap-4 mt-1 text-xs text-gray-500">
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {quote.estimatedDays} días laborables
+              {quote.estimatedDays && !quote.description?.includes(quote.estimatedDays) && (
+                <span className="block text-sm text-gray-600 mt-1">
+                  {quote.estimatedDays}{' '}
+                  {quote.estimatedDays === '1' ? 'día laborable' : 'días laborables'}
                 </span>
-                {quote.isFree && quote.originalPrice > 0 && (
-                  <span className="line-through">{quote.originalPrice.toFixed(2)}€</span>
-                )}
-              </div>
-            </div>
+              )}
+            </span>
           </label>
-        ))}
-      </div>
-
-      {/* Info sobre envío gratis */}
-      {quotes.some((q) => !q.isFree && q.originalPrice > 0) && (
-        <div className="text-xs text-gray-500 mt-2">
-          * Los gastos de envío pueden variar según el peso del pedido
-        </div>
-      )}
-    </div>
+        );
+      })}
+    </fieldset>
   );
 }

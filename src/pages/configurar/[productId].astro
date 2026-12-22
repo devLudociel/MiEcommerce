@@ -4,13 +4,14 @@ import ProductConfigurator from '../../components/configurator/ProductConfigurat
 
 const { productId } = Astro.params;
 
+
 if (!productId) {
   return Astro.redirect('/404');
 }
 ---
 
 <BaseLayout title="Configurar producto" description="Personaliza tu producto paso a paso">
-  <div class="min-h-screen bg-gray-50 overflow-x-hidden">
+  <div class="min-h-screen">
     <ProductConfigurator productId={productId} client:load />
   </div>
 </BaseLayout>

@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from 'lucide-react';
 import { logger } from '../../lib/logger';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
@@ -67,8 +68,7 @@ export default function LoginPanel() {
   ];
   const isEmailInvalid = hasAttemptedSubmit && !email.trim();
   const isPasswordInvalid =
-    hasAttemptedSubmit &&
-    (!password || (tabMode === 'register' && !passwordValidation.valid));
+    hasAttemptedSubmit && (!password || (tabMode === 'register' && !passwordValidation.valid));
   const isConfirmPasswordInvalid =
     tabMode === 'register' &&
     hasAttemptedSubmit &&
@@ -110,10 +110,7 @@ export default function LoginPanel() {
     });
   };
 
-  const showValidationError = (
-    message: string,
-    fieldRef: RefObject<HTMLInputElement | null>
-  ) => {
+  const showValidationError = (message: string, fieldRef: RefObject<HTMLInputElement | null>) => {
     setError(message);
     setValidationFeedbackTick((current) => current + 1);
     focusField(fieldRef);
@@ -122,12 +119,9 @@ export default function LoginPanel() {
   const persistWelcomeBonusPopup = (amount: number, minPurchase: number) => {
     if (typeof window === 'undefined') return;
     try {
-      localStorage.setItem(
-        WELCOME_BONUS_STORAGE_KEY,
-        JSON.stringify({ amount, minPurchase })
-      );
+      localStorage.setItem(WELCOME_BONUS_STORAGE_KEY, JSON.stringify({ amount, minPurchase }));
     } catch (e) {
-      logger.warn('[LoginPanel] Could not persist welcome bonus popup', e);
+      logger.warn('[LoginPanel] Could not persist welcome bonus popup', { error: String(e) });
     }
   };
 
@@ -150,7 +144,7 @@ export default function LoginPanel() {
         persistWelcomeBonusPopup(data.amount, Number(data.minPurchase || 50));
       }
     } catch (e) {
-      logger.warn('[LoginPanel] Error granting welcome bonus (non-critical)', e);
+      logger.warn('[LoginPanel] Error granting welcome bonus (non-critical)', { error: String(e) });
     }
   };
 
@@ -169,7 +163,7 @@ export default function LoginPanel() {
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       await fetch(endpoint, { method: 'POST', headers });
     } catch (e) {
-      logger.warn('[LoginPanel] Could not sync session cookie', e);
+      logger.warn('[LoginPanel] Could not sync session cookie', { error: String(e) });
     }
   };
   const getAdminTargetUrl = async (user: User | null, desired?: string) => {
@@ -180,7 +174,7 @@ export default function LoginPanel() {
       await syncSessionCookie(token);
       return isAdmin ? desired || '/admin/products' : safeDesired || '/';
     } catch (e) {
-      logger.warn('[LoginPanel] Could not verify admin claims', e);
+      logger.warn('[LoginPanel] Could not verify admin claims', { error: String(e) });
       await syncSessionCookie(null);
       return safeDesired || '/';
     }
@@ -245,7 +239,8 @@ export default function LoginPanel() {
             // Check if user is already authenticated
             if (auth.currentUser) {
               logger.info('[LoginPanel] User already authenticated, redirecting...');
-              const desired = new URL(window.location.href).searchParams.get('redirect') || undefined;
+              const desired =
+                new URL(window.location.href).searchParams.get('redirect') || undefined;
               const targetUrl = await getAdminTargetUrl(auth.currentUser, desired);
               window.location.href = targetUrl;
               return;
@@ -298,7 +293,7 @@ export default function LoginPanel() {
       });
     } catch (e) {
       // Non-critical: debug logging only
-      logger.debug('[LoginPanel] Could not log env info', e);
+      logger.debug('[LoginPanel] Could not log env info', { error: String(e) });
     }
   }, []);
 
@@ -535,12 +530,17 @@ export default function LoginPanel() {
         {modal.message}
       </AccessibleModal>
 
-      <section className="min-h-screen py-20 bg-gradient-to-br from-pink-50 via-purple-50 to-blue-50 relative overflow-hidden">
-        {/* Decorative background shapes */}
-        <div className="absolute top-20 left-10 w-72 h-72 bg-purple-200 rounded-full mix-blend-multiply filter blur-xl opacity-30 animate-blob"></div>
-        <div className="absolute top-40 right-10 w-72 h-72 bg-pink-200 rounded-full mix-blend-multiply filter blur-xl opacity-30 animate-blob animation-delay-2000"></div>
-        <div className="absolute -bottom-8 left-1/2 w-72 h-72 bg-blue-200 rounded-full mix-blend-multiply filter blur-xl opacity-30 animate-blob animation-delay-4000"></div>
-
+      <section className="login-shop">
+        <aside>
+          <h2>Tu rincón del taller.</h2>
+          <p>Consulta tus pedidos y guarda tus diseños favoritos.</p>
+          <img
+            src="/tienda/bolsa.webp"
+            alt="Bolsa de algodón personalizada"
+            width="560"
+            height="560"
+          />
+        </aside>
         {/* Redirecting overlay */}
         {redirecting && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -552,21 +552,9 @@ export default function LoginPanel() {
           </div>
         )}
 
-        <div className="container mx-auto px-4 relative z-10" style={{ maxWidth: 480 }}>
-          <div className="bg-white rounded-3xl shadow-2xl p-8 backdrop-blur-sm bg-opacity-95">
-            <div className="text-center mb-8">
-              <div className="mb-4 flex justify-center">
-                <img
-                  src="/logoFac.png"
-                  alt="ImprimeArte Logo"
-                  className="w-24 h-24 object-contain animate-bounce-slow"
-                />
-              </div>
-              <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600 bg-clip-text text-transparent mb-2">
-                ¡Bienvenido!
-              </h1>
-              <p className="text-gray-600">Accede a tu cuenta de ImprimeArte</p>
-            </div>
+        <div className="login-box">
+          <div>
+            <h1>{tabMode === 'register' ? 'Crea tu cuenta' : 'Mi cuenta'}</h1>
 
             {error && (
               <div
@@ -616,7 +604,7 @@ export default function LoginPanel() {
             ) : (
               <div>
                 {/* Tabs */}
-                <div className="flex gap-2 mb-6 bg-gray-100 p-1.5 rounded-xl">
+                <div className="login-tabs flex gap-2 mb-6 bg-gray-100 p-1.5 rounded-xl">
                   <button
                     onClick={() => {
                       setTabMode('login');
@@ -631,7 +619,7 @@ export default function LoginPanel() {
                         : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    🔑 Iniciar Sesión
+                    Entrar
                   </button>
                   <button
                     onClick={() => {
@@ -647,7 +635,7 @@ export default function LoginPanel() {
                         : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    ✨ Crear Cuenta
+                    Crear cuenta
                   </button>
                 </div>
 
@@ -703,7 +691,7 @@ export default function LoginPanel() {
                       htmlFor="email"
                       className="block text-sm font-semibold text-gray-700 mb-2"
                     >
-                      📧 Email
+                      Correo electrónico
                     </label>
                     <input
                       ref={emailInputRef}
@@ -726,7 +714,7 @@ export default function LoginPanel() {
                     />
                     {isEmailInvalid && (
                       <p className="mt-2 text-sm font-medium text-red-600">
-                        Necesitamos tu email para crear la cuenta.
+                        Introduce un correo electrónico válido.
                       </p>
                     )}
                   </div>
@@ -736,7 +724,7 @@ export default function LoginPanel() {
                       htmlFor="password"
                       className="block text-sm font-semibold text-gray-700 mb-2"
                     >
-                      🔒 Contraseña
+                      Contraseña
                     </label>
                     <div className="relative">
                       <input
@@ -764,7 +752,7 @@ export default function LoginPanel() {
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-2xl hover:scale-110 transition-transform"
                         aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                       >
-                        {showPassword ? '🙈' : '👁️'}
+                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                       </button>
                     </div>
                     {tabMode === 'register' && (
@@ -782,9 +770,7 @@ export default function LoginPanel() {
                           {passwordRequirements.map((requirement) => (
                             <div
                               key={requirement.id}
-                              className={
-                                requirement.isMet ? 'text-green-700' : 'text-gray-500'
-                              }
+                              className={requirement.isMet ? 'text-green-700' : 'text-gray-500'}
                             >
                               {requirement.isMet ? '✓' : '•'} {requirement.label}
                             </div>
@@ -800,7 +786,7 @@ export default function LoginPanel() {
                         htmlFor="confirmPassword"
                         className="block text-sm font-semibold text-gray-700 mb-2"
                       >
-                        🔒 Confirmar Contraseña
+                        Confirmar contraseña
                       </label>
                       <div className="relative">
                         <input
@@ -830,7 +816,7 @@ export default function LoginPanel() {
                             showConfirmPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'
                           }
                         >
-                          {showConfirmPassword ? '🙈' : '👁️'}
+                          {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                         </button>
                       </div>
                       {isConfirmPasswordInvalid && (
@@ -867,9 +853,7 @@ export default function LoginPanel() {
                         {tabMode === 'register' ? 'Creando cuenta...' : 'Iniciando sesión...'}
                       </span>
                     ) : (
-                      <span>
-                        {tabMode === 'register' ? '✨ Crear mi cuenta' : '🚀 Iniciar sesión'}
-                      </span>
+                      <span>{tabMode === 'register' ? 'Crear mi cuenta' : 'Iniciar sesión'}</span>
                     )}
                   </button>
 

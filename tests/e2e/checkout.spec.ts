@@ -1,19 +1,53 @@
 import { test, expect, type Page } from '@playwright/test';
 
 const fillShippingForm = async (page: Page) => {
-  await page.getByPlaceholder('Tu nombre').fill('Juan');
-  await page.getByPlaceholder('Tus apellidos').fill('Perez');
-  await page.getByPlaceholder('tu@email.com').fill('ok@example.com');
-  await page.getByPlaceholder('+34 600 000 000').fill('612345678');
-  await page.getByPlaceholder('Calle, número, piso...').fill('Calle 123');
-  await page.getByPlaceholder('28001').fill('35001');
-  await page.getByPlaceholder('Madrid').fill('Las Palmas');
-  await page.getByRole('combobox', { name: /Provincia/i }).selectOption('Las Palmas');
-  await expect(page.getByText('Envío Estándar')).toBeVisible();
+  await page.getByLabel(/Código postal/i).fill('35001');
+  await expect(page.getByRole('combobox', { name: /Provincia/i })).toHaveValue('Las Palmas');
+  await page.getByRole('radio', { name: /Envío estándar/i }).check();
+  await page.locator('#shipping-first-name').fill('Juan');
+  await page.locator('#shipping-last-name').fill('Perez');
+  await page.locator('#shipping-email').fill('ok@example.com');
+  await page.locator('#shipping-phone').fill('612345678');
+  await page.locator('#shipping-address').fill('Calle 123');
+  await page.locator('#shipping-city').fill('Las Palmas');
 };
 
 test.describe('Checkout flow', () => {
   test.beforeEach(async ({ page, baseURL }) => {
+    // Solo se permite cargar archivos locales. Los mocks específicos se registran después.
+    const origin = new URL(baseURL!).origin;
+    expect(['localhost', '127.0.0.1']).toContain(new URL(origin).hostname);
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== origin || request.method() !== 'GET' || url.pathname.startsWith('/api/')) {
+        return route.abort();
+      }
+      return route.continue();
+    });
+    // Los precios del test deben ser independientes de las tarifas de la tienda.
+    await page.route('**/src/lib/shipping.ts*', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: `
+          export const getMinFreeShippingThreshold = async () => null;
+          export const isCanaryIslandsPostalCode = code => /^(35|38)[0-9]{3}$/.test(code);
+          export const getCanaryIslandProvince = code => !isCanaryIslandsPostalCode(code)
+            ? null : code.startsWith('35') ? 'Las Palmas' : 'Santa Cruz de Tenerife';
+          export const calculateShipping = async () => [
+            {methodId:'standard', methodName:'Envío estándar', price:4.99, zoneId:'test'},
+            {methodId:'express', methodName:'Envío Express', price:9.99, zoneId:'test'},
+            {methodId:'pickup', methodName:'Recogida en tienda', price:0, zoneId:'test'},
+          ];
+        `,
+      })
+    );
+    await page.route('**/src/lib/stripe.ts*', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: 'export const stripePromise = Promise.resolve(null);',
+      })
+    );
     // Pre-cargar carrito en localStorage
     await page.addInitScript(
       (cart) => {
@@ -30,7 +64,7 @@ test.describe('Checkout flow', () => {
     await page.route('**/api.zippopotam.us/**', (route) =>
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ state: 'Madrid', places: [{ 'place name': 'Madrid' }] }),
+        body: JSON.stringify({ state: 'Las Palmas', places: [{ 'place name': 'Las Palmas' }] }),
       })
     );
     await page.route('**/api.geoapify.com/**', (route) =>
@@ -41,7 +75,20 @@ test.describe('Checkout flow', () => {
     await page.goto(baseURL + '/checkout');
   });
 
-  test('Paso 1 -> Paso 2 con datos válidos', async ({ page }) => {
+  test('muestra la entrega pendiente y permite elegir recogida', async ({ page }) => {
+    const summary = page.getByRole('complementary', { name: 'Tu pedido' });
+    await expect(summary.getByText('Por calcular')).toBeVisible();
+    await expect(summary.getByRole('button', { name: 'Realizar pedido' })).toBeDisabled();
+    await page.getByLabel(/Código postal/i).fill('38760');
+    const pickup = page.getByRole('radio', { name: /Recogida en tienda/i });
+    await expect(pickup).not.toBeChecked();
+    await pickup.check();
+    await expect(summary.getByRole('button', { name: /Realizar pedido.*20,00/ })).toBeVisible();
+    await page.getByLabel(/Código postal/i).clear();
+    await expect(summary.getByText('Por calcular')).toBeVisible();
+  });
+
+  test('Muestra las opciones de pago', async ({ page }) => {
     await fillShippingForm(page);
     await expect(page.getByText(/Método de Pago|Metodo de Pago/i)).toBeVisible();
   });
@@ -123,7 +170,7 @@ test.describe('Checkout flow', () => {
     await page.getByPlaceholder('Código de cupón').fill('PERC10');
     await page.getByRole('button', { name: 'Aplicar' }).click();
     await expect(page.getByText(/Cupón: PERC10/i)).toBeVisible();
-    await page.getByRole('button', { name: '✕' }).click();
+    await page.getByRole('button', { name: 'Quitar cupón' }).click();
     await expect(page.getByText(/Cupón: PERC10/i)).toHaveCount(0);
   });
 
@@ -132,10 +179,9 @@ test.describe('Checkout flow', () => {
     await fillShippingForm(page);
 
     // Cambiar a Express
-    await page.getByText('Envío Express').click();
+    await page.getByRole('radio', { name: /Envío Express/i }).check();
 
-    // Ahora debería mostrar 4.95 en la fila de Envío
-    await expect(page.getByText('9.99 €').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Realizar pedido.*29,99/ })).toBeVisible();
   });
 
   test('Cupón de envío gratis muestra GRATIS (Cupón)', async ({ page }) => {
@@ -172,7 +218,7 @@ test.describe('Checkout flow', () => {
     await page.getByPlaceholder('Código de cupón').fill('FREESHIP');
     await page.getByRole('button', { name: 'Aplicar' }).click();
 
-    await expect(page.getByText('GRATIS')).toBeVisible();
+    await expect(page.getByText('Gratis con cupón')).toBeVisible();
   });
 
   test('Realizar pedido con éxito', async ({ page }) => {
@@ -186,7 +232,9 @@ test.describe('Checkout flow', () => {
         body: JSON.stringify({ success: true, orderId: 'o123' }),
       });
     });
-    await page.route('**/api/send-email', async (route) => route.fulfill({ status: 200 }));
+    await page.route('**/confirmacion?orderId=o123', (route) =>
+      route.fulfill({ contentType: 'text/html', body: 'Confirmación simulada' })
+    );
 
     // Paso 1
     await fillShippingForm(page);
@@ -195,13 +243,13 @@ test.describe('Checkout flow', () => {
     await page.getByRole('radio', { name: /Transferencia Bancaria/i }).click();
 
     // Aceptar términos y Realizar pedido
-    await page.getByRole('checkbox').check();
+    await page.locator('#checkout-accept-terms').check();
     await page.getByRole('button', { name: /Realizar Pedido/i }).click();
 
     // Confirmó envío al backend
     await expect.poll(() => saveCalled).toBe(true);
 
     // Redirige a confirmación o a home si carrito queda vacío antes del redirect con timeout
-    await Promise.race([page.waitForURL('**/confirmacion?orderId=o123'), page.waitForURL('**/')]);
+    await page.waitForURL((url) => url.pathname === '/confirmacion' || url.pathname === '/');
   });
 });

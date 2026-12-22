@@ -1,3 +1,5 @@
+import {workshopCategory,shopName} from '../../lib/workshopCatalog';
+import {getFeaturedProduct,displayPrice} from '../../lib/featuredProducts';
 import { useEffect, useState } from 'react';
 import { db, storage } from '../../lib/firebase';
 import { occasions } from '../../data/occasions';
@@ -158,6 +160,7 @@ export default function AdminProductsPanelV2() {
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [formData, setFormData] = useState<Partial<Product>>({});
+  const [scope,setScope]=useState('shop');
   const [productSearch, setProductSearch] = useState('');
   const [uploadingImages, setUploadingImages] = useState(false);
   const [slugError, setSlugError] = useState<string | null>(null);
@@ -183,11 +186,14 @@ export default function AdminProductsPanelV2() {
     selectedSubcategoryPreview?.slug || formData.subcategory || 'subcategoria';
   const normalizedProductSearch = productSearch.trim().toLowerCase();
   const filteredProducts = products.filter((product) => {
+    const visible=!!workshopCategory(product.slug)&&product.active===true;
+    if(scope==='shop'&&!visible||scope==='hidden'&&visible)return false
     if (!normalizedProductSearch) return true;
 
     const categoryName =
       categories.find((category) => category.id === product.categoryId)?.name || '';
     const searchableContent = [
+      shopName(product.slug),getFeaturedProduct(product.slug)?.name,
       product.name,
       product.slug,
       product.description,
@@ -792,13 +798,13 @@ export default function AdminProductsPanelV2() {
   }
 
   return (
-    <div className="p-6 mt-20">
+    <div className="p-4 md:p-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-4 items-center justify-between mb-6">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Productos</h2>
           <p className="text-gray-600 mt-1">
-            {normalizedProductSearch
+            {scope!=='all'||normalizedProductSearch
               ? `${filteredProducts.length} de ${products.length} producto(s)`
               : `${products.length} producto(s)`}
           </p>
@@ -835,7 +841,9 @@ export default function AdminProductsPanelV2() {
       </div>
 
       {/* Tabla de productos */}
-      <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+      <div className="flex flex-wrap gap-2 mb-4">{[['shop','En la tienda'],['hidden','Fuera de la tienda'],['all','Todos']].map(([key='',label])=><button key={key} aria-pressed={scope===key} className={scope===key?'py-2 px-4 rounded-full bg-purple-900 text-white':'py-2 px-4 rounded-full border bg-white'} onClick={()=>setScope(key)}>{label}</button>)}</div>
+ <p className="mb-4 text-sm">La tienda muestra los productos activos de las seis categorías seleccionadas. La exportación incluye todo el catálogo.</p>
+ <div className="bg-white rounded-xl shadow-lg overflow-x-auto">
         <div className="px-6 py-4 border-b border-gray-200 bg-gray-50/70">
           <div className="relative max-w-md">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -902,7 +910,7 @@ export default function AdminProductsPanelV2() {
                         </div>
                       )}
                       <div>
-                        <div className="font-semibold text-gray-800">{product.name}</div>
+                        <div className="font-semibold text-gray-800">{getFeaturedProduct(product.slug)?.name??shopName(product.slug)??product.name}</div>
                         <div className="text-sm text-gray-500">{product.slug}</div>
                       </div>
                     </div>
@@ -912,7 +920,7 @@ export default function AdminProductsPanelV2() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="font-semibold text-gray-800">
-                      €{product.basePrice.toFixed(2)}
+                      {getFeaturedProduct(product.slug)?.variablePrice?'Según opciones':getFeaturedProduct(product.slug)?.price?'Desde '+displayPrice(getFeaturedProduct(product.slug)!.price!):displayPrice(product.basePrice)}
                     </div>
                     {product.onSale && product.salePrice && (
                       <div className="text-sm text-green-600">
@@ -938,7 +946,7 @@ export default function AdminProductsPanelV2() {
                             : 'bg-gray-100 text-gray-600'
                         }`}
                       >
-                        {product.active ? 'Activo' : 'Inactivo'}
+                        {product.active ? workshopCategory(product.slug)?'En tienda':'Fuera de catálogo' : 'Inactivo'}
                       </span>
                       {product.featured && (
                         <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-lg text-xs font-medium w-fit">

@@ -1,5 +1,6 @@
 // src/components/products/ProductCard.tsx
 import React, { useCallback } from 'react';
+import { getFeaturedProduct, displayPrice } from '../../lib/featuredProducts';
 import CompareButton from './CompareButton';
 import { FALLBACK_IMG_400x300, safeImageSrc } from '../../lib/placeholders';
 
@@ -27,6 +28,7 @@ interface ProductCardProps {
 
 // PERFORMANCE: Memoize component to prevent unnecessary re-renders
 const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, onClick }) => {
+  const featured = getFeaturedProduct(product.slug);
   const cardHref = `/producto/${product.slug}`;
   const handleCardLinkClick = useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -93,19 +95,20 @@ const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, onClick }
 
         {/* Compare button */}
         <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-20 max-w-[calc(100%-1rem)] sm:max-w-none">
-          <CompareButton
-            product={{
-              id: product.id,
-              name: product.name,
-              slug: product.slug,
-              price: product.basePrice,
-              image: product.images[0],
-              description: product.description,
-              tags: product.tags,
-            }}
-            variant="icon"
-            size="sm"
-          />
+          {!featured?.variablePrice && (
+            <CompareButton
+              product={{
+                id: product.id,
+                name: product.name,
+                slug: product.slug,
+                price: featured?.price ?? product.basePrice,
+                image: product.images[0] ?? FALLBACK_IMG_400x300,
+                description: product.description,
+                tags: product.tags,
+              }}
+              variant="icon"
+            />
+          )}
         </div>
       </div>
 
@@ -169,9 +172,13 @@ const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, onClick }
         <div className="flex items-end justify-between gap-2">
           <div className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-1">
             <span className="text-base sm:text-lg lg:text-xl font-bold text-gray-900 leading-none">
-              €{product.basePrice.toFixed(2)}
+              {featured?.variablePrice
+                ? 'Según talla y estampado'
+                : displayPrice(featured?.price ?? product.basePrice)}
             </span>
-            <span className="text-[10px] sm:text-xs text-gray-500">desde</span>
+            {!featured?.variablePrice && (
+              <span className="text-[10px] sm:text-xs text-gray-500">desde</span>
+            )}
           </div>
 
           <a

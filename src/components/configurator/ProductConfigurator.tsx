@@ -1,4 +1,9 @@
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { getSizePricing, initialQuantity } from './sizePricing';
+import { workshopCategory, shopName, workshopText, treatsSlug, offeredPrint } from '../../lib/workshopCatalog';
+import FigureGallery from '../sections/FigureGallery';
+import { figureSlug } from '../../lib/figureGallery';
+import { getFeaturedProduct, galleryImages } from '../../lib/featuredProducts';
+import { lazy, Suspense, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { ArrowLeft, ArrowRight, Loader, AlertTriangle, ShoppingCart } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
@@ -10,7 +15,9 @@ import { logger } from '../../lib/logger';
 import { safeImageSrc } from '../../lib/placeholders';
 import { trackCustomizeProduct, trackCustomEvent } from '../../lib/analytics';
 import { klaviyoIdentify, klaviyoStartedConfigurator } from '../../lib/klaviyo';
-import { normalizeConfigurator, getUnitPrice } from '../../lib/configurator';
+import {workshopConfig} from '../../lib/configurator/workshop';
+import { editionFor, miniSlug } from '../../lib/miniyo';
+import { getUnitPrice } from '../../lib/configurator';
 import {
   saveConfiguratorDraft,
   loadConfiguratorDraft,
@@ -37,6 +44,9 @@ import StepQuantity from './steps/StepQuantity';
 import StepSizeGrid from './steps/StepSizeGrid';
 import StepSummary from './steps/StepSummary';
 
+const MiniOrder=lazy(()=>import('./MiniOrder'));
+const Studio = lazy(() => import('./Studio'));
+
 interface ProductConfiguratorProps {
   productId: string;
 }
@@ -46,7 +56,15 @@ const TEXT_BANNER_PRICE_PER_LETTER = 0.9;
 const TEXT_BANNER_GIFT_IMAGE_PENNANTS = 2;
 
 // Attribute IDs / labels that identify a "size" attribute for textile products
-const SIZE_ATTR_IDS = new Set(['talla', 'size', 'talla_ropa', 'talla_camiseta', 'talla_sudadera', 'talla_hoodie', 'tallas']);
+const SIZE_ATTR_IDS = new Set([
+  'talla',
+  'size',
+  'talla_ropa',
+  'talla_camiseta',
+  'talla_sudadera',
+  'talla_hoodie',
+  'tallas',
+]);
 
 /**
  * Returns the size attribute if this product should use the size-quantity grid.
@@ -148,8 +166,7 @@ function getPrintSurcharge(
   product: ConfigurableProduct,
   selections: ConfiguratorSelections
 ): { surcharge: number; label: string } {
-  if (!selections.placement || !product.configurator.placement)
-    return { surcharge: 0, label: '' };
+  if (!selections.placement || !product.configurator.placement) return { surcharge: 0, label: '' };
 
   const placementOpt = product.configurator.placement.options.find(
     (o) => o.id === selections.placement
@@ -183,10 +200,7 @@ function getPrintSurcharge(
 
 // ── Resolve active tiers (shared helper) ──────────────────────────────────
 
-function resolveActiveTiers(
-  product: ConfigurableProduct,
-  selections: ConfiguratorSelections
-) {
+function resolveActiveTiers(product: ConfigurableProduct, selections: ConfiguratorSelections) {
   const { tiers, combinationPricing } = product.configurator.quantity;
   const optionGroups = product.configurator.options ?? [];
   let activeTiers = tiers;
@@ -200,7 +214,10 @@ function resolveActiveTiers(
     }
     if (activeTiers === tiers) {
       for (const id of valueIds) {
-        if (combinationPricing[id]?.length) { activeTiers = combinationPricing[id]; break; }
+        if (combinationPricing[id]?.length) {
+          activeTiers = combinationPricing[id];
+          break;
+        }
       }
     }
   }
@@ -228,16 +245,10 @@ function calculatePricing(
     }
   }
 
-  const priceResult = getUnitPrice(
-    product.configurator,
-    selections.options,
-    selections.quantity
-  );
+  const priceResult = getUnitPrice(product.configurator, selections.options, selections.quantity);
   const { sheetBased } = product.configurator.quantity;
   const designPrice =
-    selections.designMode === 'need-design'
-      ? product.configurator.design.designServicePrice
-      : 0;
+    selections.designMode === 'need-design' ? product.configurator.design.designServicePrice : 0;
 
   // Sheet-based modes — no print surcharge applies
   if (priceResult.ok && priceResult.pricingMode === 'sheet-matrix') {
@@ -264,9 +275,7 @@ function calculatePricing(
   // unitPrice  = basePrice + surcharge
 
   const matrixPricing =
-    product.configurator.pricing?.mode === 'matrix'
-      ? product.configurator.pricing
-      : null;
+    product.configurator.pricing?.mode === 'matrix' ? product.configurator.pricing : null;
   const rawEngineUnitPrice = priceResult.ok ? priceResult.unitPrice : 0;
   const useProductBaseFallback =
     !!matrixPricing &&
@@ -278,8 +287,10 @@ function calculatePricing(
       ? matrixPricing.engravingSurcharge
       : 0;
 
-  const { surcharge: printSurcharge, label: printSurchargeLabel } =
-    getPrintSurcharge(product, selections);
+  const { surcharge: printSurcharge, label: printSurchargeLabel } = getPrintSurcharge(
+    product,
+    selections
+  );
 
   const basePrice = engineUnitPrice;
   const unitPrice = basePrice + printSurcharge;
@@ -337,9 +348,7 @@ function calculatePricing(
     subtotal,
     total,
     ...(engravingSurcharge > 0 ? { productBaseSubtotal, engravingSurcharge } : {}),
-    ...(printSurcharge > 0
-      ? { basePrice, printSurcharge, printSurchargeLabel }
-      : {}),
+    ...(printSurcharge > 0 ? { basePrice, printSurcharge, printSurchargeLabel } : {}),
     ...(quantityDiscount != null ? { quantityDiscount, unitPriceBeforeDiscount } : {}),
     ...(attributeSurcharges.length > 0 ? { attributeSurcharges } : {}),
   };
@@ -456,6 +465,11 @@ function computeRestoredState(
     if (typeof value !== 'string' || !value) continue;
     const attr = attributes.find((a) => a.id === key);
     const group = optionGroups.find((g) => g.id === key);
+    if (key === 'print_type') {
+      const technique =
+        attr?.options.find((o) => o.id === value) ?? group?.values.find((o) => o.id === value);
+      if (!technique || !offeredPrint(technique)) continue;
+    }
     const validInAttr = attr?.type === 'freetext' || attr?.options?.some((o) => o.id === value);
     const validInGroup = group?.values?.some((v) => v.id === value);
     if (validInAttr || validInGroup) options[key] = value;
@@ -550,6 +564,7 @@ function computeRestoredState(
 // ============================================================================
 
 export default function ProductConfigurator({ productId }: ProductConfiguratorProps) {
+  const draftKey = productId;
   const [product, setProduct] = useState<ConfigurableProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -583,6 +598,15 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
         }
 
         const data = snap.data();
+        if (!workshopCategory(data.slug)) { if (!cancelled) location.replace('/productos'); return; }
+        if (data.slug === treatsSlug) {
+          location.replace('/producto/' + treatsSlug);
+          return;
+        }
+        if (data.active === false) {
+          if (!cancelled) setError('Este producto ya no está disponible.');
+          return;
+        }
 
         let configuratorRaw = data.configurator;
         if (!configuratorRaw && data.configuratorId) {
@@ -595,13 +619,13 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
           return;
         }
 
-        const configurator = normalizeConfigurator(configuratorRaw);
+        const configurator = workshopConfig(data.slug,configuratorRaw);
 
         if (!cancelled) {
           const p: ConfigurableProduct = {
             id: snap.id,
-            name: data.name,
-            description: data.description || '',
+            name: shopName(data.slug) ?? data.name,
+            description: workshopText(data.description || '', data.slug),
             images: Array.isArray(data.images)
               ? data.images
                   .filter((img: unknown): img is string => typeof img === 'string')
@@ -611,24 +635,38 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
             basePrice: data.basePrice || 0,
             configurator,
           };
+          const feature = getFeaturedProduct(p.slug);
+          if (feature) {p.name = feature.name; p.basePrice=feature.price??p.basePrice;}
+          p.images = galleryImages(p.slug, p.images);
           setProduct(p);
 
           // Restaurar borrador guardado (si existe y sigue siendo válido).
           // Un borrador corrupto o incompatible jamás debe impedir cargar el producto.
           let restored: ReturnType<typeof computeRestoredState> = null;
           try {
-            const draft = loadConfiguratorDraft(productId);
+            const draft = loadConfiguratorDraft(draftKey);
             restored = draft ? computeRestoredState(p, draft) : null;
           } catch (draftErr) {
             logger.warn('[Configurator] Draft restore failed, starting fresh', {
               error: String(draftErr),
             });
-            clearConfiguratorDraft(productId);
+            clearConfiguratorDraft(draftKey);
+          }
+          const params = new URLSearchParams(location.search);
+          const requested = params.get('version');
+          const mini = data.slug === miniSlug;
+          if (mini && restored && (requested || !restored.selections.options.tamano)) {
+            restored.selections.options.tamano = editionFor(requested).id;
+            restored.selections.quantity = initialQuantity(
+              params.get('cantidad'),
+              configurator.quantity.min
+            );
+            restored.currentStep = 0;
           }
           if (restored) {
             setSelections((prev) => ({ ...prev, ...restored.selections }));
             setSizeQuantities(restored.sizeQuantities);
-            setCurrentStep(restored.currentStep);
+            setCurrentStep(feature ? Math.min(3, restored.currentStep) : restored.currentStep);
             // Los pasos previos ya emitieron su evento en la sesión original
             maxStepTrackedRef.current = restored.currentStep - 1;
             notify.info('Hemos recuperado tu configuración anterior');
@@ -640,7 +678,11 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
           } else {
             setSelections((prev) => ({
               ...prev,
-              quantity: configurator.quantity.min,
+              options: mini ? { tamano: editionFor(requested).id } : prev.options,
+              quantity: initialQuantity(
+                new URLSearchParams(location.search).get('cantidad'),
+                configurator.quantity.min
+              ),
             }));
           }
         }
@@ -653,8 +695,10 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     }
 
     fetchProduct();
-    return () => { cancelled = true; };
-  }, [productId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [productId, draftKey]);
 
   const allSteps = product?.configurator.steps ?? [];
   const attributes = product?.configurator.attributes;
@@ -683,31 +727,24 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     [sizeQuantities]
   );
 
-  /** Active pricing tiers for grid mode (computed without size selection) */
-  const sizeGridTiers = useMemo(() => {
-    if (!product || !isSizeGrid) return [];
-    return resolveActiveTiers(product, { ...selections, options: { ...selections.options } });
-  }, [product, isSizeGrid, selections]);
-
-  /** Unit price for current total in grid mode */
-  const sizeGridUnitPrice = useMemo(() => {
-    if (!product || !isSizeGrid || sizeGridTotal === 0) return 0;
-    const firstSizeId = sizeAttribute?.options[0]?.id;
-    const optionsForPrice = firstSizeId
-      ? { ...selections.options, [sizeAttribute!.id]: firstSizeId }
-      : selections.options;
-    const result = getUnitPrice(product.configurator, optionsForPrice, sizeGridTotal);
-    if (!result.ok) return 0;
-    const { surcharge: printSurcharge } = getPrintSurcharge(product, selections);
-    return result.unitPrice + printSurcharge;
-  }, [product, isSizeGrid, sizeGridTotal, sizeAttribute, selections]);
+  const sizes = useMemo(() => {
+    if (!product || !isSizeGrid || !sizeAttribute) return null;
+    return getSizePricing(
+      product.configurator,
+      sizeAttribute,
+      selections.options,
+      sizeQuantities,
+      getPrintSurcharge(product, selections).surcharge
+    );
+  }, [product, isSizeGrid, sizeAttribute, selections, sizeQuantities]);
+  const sizeGridUnitPrice = sizes?.average ?? 0;
 
   // Clamp currentStep if visible steps shrink
   useEffect(() => {
-    if (steps.length > 0 && currentStep >= steps.length) {
+    if (!getFeaturedProduct(product?.slug) && steps.length > 0 && currentStep >= steps.length) {
       setCurrentStep(steps.length - 1);
     }
-  }, [steps.length, currentStep]);
+  }, [steps.length, currentStep, product?.slug]);
 
   const currentStepId = steps[currentStep] as ConfiguratorStepId | undefined;
 
@@ -715,15 +752,20 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     if (!product) return null;
     // In size-grid mode, use the total across all sizes for pricing so the sidebar
     // shows the correct tier, unit price, and subtotal.
-    if (isSizeGrid && sizeAttribute && sizeGridTotal > 0) {
-      const firstSizeId = sizeAttribute.options[0]?.id;
-      const opts = firstSizeId
-        ? { ...selections.options, [sizeAttribute.id]: firstSizeId }
-        : selections.options;
-      return calculatePricing(product, { ...selections, options: opts, quantity: sizeGridTotal });
+    if (sizes && sizeGridTotal > 0) {
+      const designPrice =
+        selections.designMode === 'need-design'
+          ? product.configurator.design.designServicePrice
+          : 0;
+      return {
+        unitPrice: sizes.average,
+        designPrice,
+        subtotal: sizes.subtotal,
+        total: sizes.subtotal + designPrice,
+      } as ConfiguratorPricing;
     }
     return calculatePricing(product, selections);
-  }, [product, selections, isSizeGrid, sizeAttribute, sizeGridTotal]);
+  }, [product, selections, isSizeGrid, sizeAttribute, sizeGridTotal, sizes]);
 
   useEffect(() => {
     if (!product || !pricing) return;
@@ -790,10 +832,10 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     if (!currentStepId || !product) return false;
     if (currentStepId === 'quantity') {
       const min = product.configurator.quantity.min;
-      return isSizeGrid ? sizeGridTotal >= min : selections.quantity >= min;
+      return isSizeGrid ? !!sizes?.valid : selections.quantity >= min;
     }
     return isStepValid(currentStepId, product, selections);
-  }, [currentStepId, product, isSizeGrid, sizeGridTotal, selections]);
+  }, [currentStepId, product, isSizeGrid, sizes, selections]);
   const isLastStep = currentStep === steps.length - 1;
 
   // ── Funnel: evento por paso completado (solo primera vez por paso) ─────────
@@ -847,7 +889,9 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
   }, [currentStep]);
 
   const goToStep = useCallback(
-    (index: number) => { if (index < currentStep) setCurrentStep(index); },
+    (index: number) => {
+      if (index < currentStep) setCurrentStep(index);
+    },
     [currentStep]
   );
 
@@ -893,7 +937,7 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
       currentStep > 0;
     if (!hasStarted) return;
 
-    saveConfiguratorDraft(product.id, {
+    saveConfiguratorDraft(draftKey, {
       currentStep,
       options: selections.options,
       designMode: selections.designMode,
@@ -903,33 +947,35 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
       quantity: selections.quantity,
       sizeQuantities,
     });
-  }, [product, addedToCart, selections, sizeQuantities, currentStep]);
+  }, [product, addedToCart, selections, sizeQuantities, currentStep, draftKey]);
 
   // Selection handlers
-  const setOption = useCallback((groupId: string, valueId: string) => {
-    setSelections((prev) => {
-      const newOptions = { ...prev.options, [groupId]: valueId };
-      // Limpiar selecciones de atributos que dependen de este
-      const dependents = attributes?.filter(
-        (a) => a.visibleWhen && groupId in a.visibleWhen,
-      ) ?? [];
-      for (const dep of dependents) {
-        delete newOptions[dep.id];
-      }
-
-      // Auto-correct placement when switching to bordado
-      let placement = prev.placement;
-      if (groupId === 'print_type' && valueId === 'bordado' && product?.configurator.placement) {
-        const allowed = product.configurator.placement.options.filter((o) => o.embroideryAllowed);
-        const currentStillAllowed = allowed.some((o) => o.id === placement);
-        if (!currentStillAllowed && allowed[0]) {
-          placement = allowed[0].id;
+  const setOption = useCallback(
+    (groupId: string, valueId: string) => {
+      setSelections((prev) => {
+        const newOptions = { ...prev.options, [groupId]: valueId };
+        // Limpiar selecciones de atributos que dependen de este
+        const dependents =
+          attributes?.filter((a) => a.visibleWhen && groupId in a.visibleWhen) ?? [];
+        for (const dep of dependents) {
+          delete newOptions[dep.id];
         }
-      }
 
-      return { ...prev, options: newOptions, placement };
-    });
-  }, [attributes, product]);
+        // Auto-correct placement when switching to bordado
+        let placement = prev.placement;
+        if (groupId === 'print_type' && valueId === 'bordado' && product?.configurator.placement) {
+          const allowed = product.configurator.placement.options.filter((o) => o.embroideryAllowed);
+          const currentStillAllowed = allowed.some((o) => o.id === placement);
+          if (!currentStillAllowed && allowed[0]) {
+            placement = allowed[0].id;
+          }
+        }
+
+        return { ...prev, options: newOptions, placement };
+      });
+    },
+    [attributes, product]
+  );
 
   const setDesignMode = useCallback((mode: DesignMode) => {
     setSelections((prev) => ({
@@ -970,61 +1016,64 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
   }, []);
 
   // ── Shared: build base customization from current selections ──────────────
-  const buildBaseCustomization = useCallback((
-    opts: Record<string, string>,
-    uploadedDesignUrl: string | undefined,
-    includeDesignServicePrice: boolean,
-    pricingRef: typeof pricing
-  ) => {
-    const customization: Record<string, unknown> = { configuratorId: product!.id };
+  const buildBaseCustomization = useCallback(
+    (
+      opts: Record<string, string>,
+      uploadedDesignUrl: string | undefined,
+      includeDesignServicePrice: boolean,
+      pricingRef: typeof pricing
+    ) => {
+      const customization: Record<string, unknown> = { configuratorId: product!.id };
 
-    // All selected options
-    for (const group of optionGroups) {
-      const valueId = opts[group.id];
-      if (valueId) {
-        const val = group.values.find((v) => v.id === valueId);
-        customization[`option_${group.id}`] = valueId;
-        customization[`option_${group.id}_label`] = val?.label;
+      // All selected options
+      for (const group of optionGroups) {
+        const valueId = opts[group.id];
+        if (valueId) {
+          const val = group.values.find((v) => v.id === valueId);
+          customization[`option_${group.id}`] = valueId;
+          customization[`option_${group.id}_label`] = val?.label;
+        }
       }
-    }
-    // V2 attributes (not in optionGroups)
-    if (attributes) {
-      for (const attr of attributes) {
-        if (!optionGroups.find((g) => g.id === attr.id)) {
-          const valueId = opts[attr.id];
-          if (valueId) {
-            const opt = attr.options.find((o) => o.id === valueId);
-            customization[`option_${attr.id}`] = valueId;
-            customization[`option_${attr.id}_label`] = opt?.label;
+      // V2 attributes (not in optionGroups)
+      if (attributes) {
+        for (const attr of attributes) {
+          if (!optionGroups.find((g) => g.id === attr.id)) {
+            const valueId = opts[attr.id];
+            if (valueId) {
+              const opt = attr.options.find((o) => o.id === valueId);
+              customization[`option_${attr.id}`] = valueId;
+              customization[`option_${attr.id}_label`] = opt?.label;
+            }
           }
         }
       }
-    }
 
-    if (selections.designMode === 'ready') {
-      customization.designMode = 'ready';
-      customization.uploadedImage = uploadedDesignUrl || null;
-    }
-    if (selections.designMode === 'need-design') {
-      customization.designMode = 'need-design';
-      customization.designNotes = selections.designNotes || '';
-      if (includeDesignServicePrice) {
-        customization.designServicePrice = pricingRef?.designPrice ?? 0;
+      if (selections.designMode === 'ready') {
+        customization.designMode = 'ready';
+        customization.uploadedImage = uploadedDesignUrl || null;
       }
-    }
-    if (selections.designMode === 'send-later') {
-      customization.designMode = 'send-later';
-    }
-    if (selections.placement) {
-      const placementOpt = product!.configurator.placement?.options.find(
-        (o) => o.id === selections.placement
-      );
-      customization.placement = selections.placement;
-      customization.placementLabel = placementOpt?.label;
-      if (selections.placementSize) customization.placementSize = selections.placementSize;
-    }
-    return customization;
-  }, [product, optionGroups, attributes, selections]);
+      if (selections.designMode === 'need-design') {
+        customization.designMode = 'need-design';
+        customization.designNotes = selections.designNotes || '';
+        if (includeDesignServicePrice) {
+          customization.designServicePrice = pricingRef?.designPrice ?? 0;
+        }
+      }
+      if (selections.designMode === 'send-later') {
+        customization.designMode = 'send-later';
+      }
+      if (selections.placement) {
+        const placementOpt = product!.configurator.placement?.options.find(
+          (o) => o.id === selections.placement
+        );
+        customization.placement = selections.placement;
+        customization.placementLabel = placementOpt?.label;
+        if (selections.placementSize) customization.placementSize = selections.placementSize;
+      }
+      return customization;
+    },
+    [product, optionGroups, attributes, selections]
+  );
 
   // Add to cart
   const handleAddToCart = useCallback(async () => {
@@ -1058,11 +1107,17 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
           return;
         }
 
-        const unitPrice = sizeGridUnitPrice;
+        if (!sizes?.valid) {
+          notify.error('Revisa las tallas y las cantidades');
+          return;
+        }
+        const groupId = crypto.randomUUID();
         let isFirstSize = true;
 
         for (const sizeOpt of selectedSizes) {
-          const qty = sizeQuantities[sizeOpt.id];
+          const qty = sizeQuantities[sizeOpt.id]!;
+          const unitPrice =
+            sizes.unitPrices[sizeOpt.id]! + (isFirstSize ? pricing.designPrice / qty : 0);
           const sizeOptions = { ...selections.options, [sizeAttribute.id]: sizeOpt.id };
           const customization = buildBaseCustomization(
             sizeOptions,
@@ -1070,7 +1125,9 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
             isFirstSize, // design service price only on first item
             pricing
           );
-          const variantKey = buildVariantKey(product.id, sizeOptions, selections.placement);
+          customization.groupId = groupId;
+          const variantKey =
+            buildVariantKey(product.id, sizeOptions, selections.placement) + ':' + groupId;
 
           addToCart({
             id: product.id,
@@ -1089,15 +1146,15 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
         }
 
         setLastAddedSizes(
-          selectedSizes.map((opt) => ({ label: opt.label, qty: sizeQuantities[opt.id] }))
+          selectedSizes.map((opt) => ({ label: opt.label, qty: sizeQuantities[opt.id] ?? 0 }))
         );
-        clearConfiguratorDraft(product.id);
+        clearConfiguratorDraft(draftKey);
         setAddedToCart(true);
         logger.info('[Configurator] Added size grid items to cart', {
           productId: product.id,
           sizes: selectedSizes.map((o) => ({ id: o.id, qty: sizeQuantities[o.id] })),
           totalQty: sizeGridTotal,
-          unitPrice,
+          unitPrice: sizeGridUnitPrice,
         });
         return;
       }
@@ -1109,7 +1166,9 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
         selections.quantity
       );
       if (!isTextBannerPricing && !priceValidation.ok) {
-        notify.error(priceValidation.error?.message || 'No se pudo resolver el precio para esta configuración');
+        notify.error(
+          priceValidation.error?.message || 'No se pudo resolver el precio para esta configuración'
+        );
         return;
       }
 
@@ -1121,14 +1180,16 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
       );
 
       if (!isTextBannerPricing && priceValidation.pricingMode === 'sheet-matrix') {
-        if (priceValidation.unitsPerSheet) customization.unitsPerSheet = priceValidation.unitsPerSheet;
+        if (priceValidation.unitsPerSheet)
+          customization.unitsPerSheet = priceValidation.unitsPerSheet;
         if (priceValidation.sheetsNeeded) customization.sheetsNeeded = priceValidation.sheetsNeeded;
       }
 
       if (isTextBannerPricing) {
         customization.letterCount = pricing.letterCount;
         customization.letterUnitPrice = pricing.letterUnitPrice;
-        customization.giftImagePennants = pricing.giftImagePennants ?? TEXT_BANNER_GIFT_IMAGE_PENNANTS;
+        customization.giftImagePennants =
+          pricing.giftImagePennants ?? TEXT_BANNER_GIFT_IMAGE_PENNANTS;
       }
 
       const isSheetBased = product.configurator.quantity.sheetBased;
@@ -1140,7 +1201,10 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
           : selections.quantity;
       if (!isTextBannerPricing && isSheetBased) customization.sheets = selections.quantity;
 
-      const variantKey = buildVariantKey(product.id, selections.options, selections.placement);
+      const variantKey =
+        buildVariantKey(product.id, selections.options, selections.placement) +
+        ':' +
+        crypto.randomUUID();
 
       addToCart({
         id: product.id,
@@ -1155,7 +1219,7 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
       });
 
       setLastAddedSizes([]);
-      clearConfiguratorDraft(product.id);
+      clearConfiguratorDraft(draftKey);
       setAddedToCart(true);
       logger.info('[Configurator] Added to cart', {
         productId: product.id,
@@ -1168,8 +1232,20 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     } finally {
       setIsAddingToCart(false);
     }
-  }, [product, pricing, selections, optionGroups, isSizeGrid, sizeAttribute, sizeQuantities,
-      sizeGridUnitPrice, sizeGridTotal, buildBaseCustomization]);
+  }, [
+    product,
+    pricing,
+    selections,
+    optionGroups,
+    isSizeGrid,
+    sizeAttribute,
+    sizeQuantities,
+    sizes,
+    sizeGridUnitPrice,
+    sizeGridTotal,
+    buildBaseCustomization,
+    draftKey,
+  ]);
 
   // ============================================================================
   // RENDER
@@ -1187,10 +1263,42 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     return (
       <div className="max-w-lg mx-auto px-4 py-16 text-center">
         <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-        <h2 className="text-xl font-bold text-gray-900 mb-2">{error || 'Producto no disponible'}</h2>
+        <h2 className="text-xl font-bold text-gray-900 mb-2">
+          {error || 'Producto no disponible'}
+        </h2>
         <p className="text-gray-500 mb-6">No pudimos cargar este producto.</p>
-        <a href="/" className="text-indigo-600 font-medium hover:underline">Volver al inicio</a>
+        <a href="/" className="text-indigo-600 font-medium hover:underline">
+          Volver al inicio
+        </a>
       </div>
+    );
+  }
+
+  if(product.slug===miniSlug)return <Suspense fallback={<p>Abriendo el estudio…</p>}><MiniOrder product={product}/></Suspense>;
+  if (getFeaturedProduct(product.slug) && pricing) {
+    return (
+      <Suspense fallback={<div className="p-12 text-center">Preparando el producto…</div>}>
+        <Studio
+          product={product}
+          selections={selections}
+          pricing={pricing}
+          sizes={sizes}
+          sizeQuantities={sizeQuantities}
+          onSize={setSizeQuantity}
+          onOption={setOption}
+          onQuantity={setQuantity}
+          onPlacement={setPlacement}
+          onFile={setDesignFile}
+          onNotes={setDesignNotes}
+          onMode={setDesignMode}
+          onStep={setCurrentStep}
+          step={currentStep}
+          busy={isAddingToCart}
+          added={addedToCart}
+          onAdd={handleAddToCart}
+          surcharge={(id) => getPrintSurcharge(product, { ...selections, placement: id }).surcharge}
+        />
+      </Suspense>
     );
   }
 
@@ -1221,7 +1329,12 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     return (
       <div className="max-w-lg mx-auto px-4 py-16 text-center">
         <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-          <svg className="w-8 h-8 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg
+            className="w-8 h-8 text-green-600"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
           </svg>
         </div>
@@ -1230,8 +1343,11 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
         <p className="text-gray-400 text-sm mb-8">{qtyLabel}</p>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <a href="/cart" className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-colors">
-            Ver carrito
+          <a href="/checkout" className="ia-cta">
+            Revisar pedido y pagar
+          </a>
+          <a className="px-6 py-3 font-semibold" href="/cart">
+            Ver mi carrito
           </a>
           {isSizeGrid && (
             <button
@@ -1242,7 +1358,10 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
               Añadir otro color / variante
             </button>
           )}
-          <a href="/" className="px-6 py-3 bg-gray-100 text-gray-700 font-semibold rounded-xl hover:bg-gray-200 transition-colors">
+          <a
+            href="/"
+            className="px-6 py-3 bg-gray-100 text-gray-700 font-semibold rounded-xl hover:bg-gray-200 transition-colors"
+          >
             Seguir comprando
           </a>
         </div>
@@ -1250,6 +1369,15 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
     );
   }
 
+  const needsSelection =
+    (getFeaturedProduct(product.slug)?.shortName === 'Figuras 3D' && !selections.options.tamano) ||
+    (isSizeGrid
+      ? !sizes?.valid
+      : product.configurator.pricing?.mode === 'matrix' &&
+        !getUnitPrice(product.configurator, selections.options, selections.quantity).ok);
+  const waitingText = isSizeGrid
+    ? 'Elige las tallas para calcular el precio'
+    : 'Elige una opción para ver el total';
   const previewImage = getPreviewImage(optionGroups, selections.options, product.images[0]);
   const unitsPerSheet = getUnitsPerSheet(optionGroups, selections.options);
   const isSheetBased = product.configurator.quantity.sheetBased;
@@ -1267,7 +1395,7 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-2 sm:py-8 overflow-x-hidden">
+    <div className="ia-config max-w-6xl mx-auto px-4 py-2 sm:py-8 overflow-x-hidden">
       {/* Header */}
       <div className="mb-3">
         <a
@@ -1278,6 +1406,7 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
           Volver al producto
         </a>
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">{product.name}</h1>
+        {product.slug === figureSlug && <FigureGallery compact />}
       </div>
 
       {/* Step progress */}
@@ -1332,41 +1461,45 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
         {/* Step content */}
         <div className="lg:col-span-3 pb-[80px] sm:pb-0 min-w-0">
           <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 sm:p-7">
-
             {/* Option / Attribute steps */}
-            {(currentStepId?.startsWith('option:') || currentStepId?.startsWith('attribute:')) && (() => {
-              const id = currentStepId!.startsWith('option:')
-                ? currentStepId!.slice(7)
-                : currentStepId!.slice(10);
+            {(currentStepId?.startsWith('option:') || currentStepId?.startsWith('attribute:')) &&
+              (() => {
+                const id = currentStepId!.startsWith('option:')
+                  ? currentStepId!.slice(7)
+                  : currentStepId!.slice(10);
 
-              // Check V2 attributes first (freetext needs special rendering)
-              const attr = attributes?.find((a) => a.id === id);
-              if (attr?.type === 'freetext') {
+                // Check V2 attributes first (freetext needs special rendering)
+                const attr = attributes?.find((a) => a.id === id);
+                if (attr?.type === 'freetext') {
+                  return (
+                    <StepFreetext
+                      attribute={attr}
+                      value={selections.options[id] ?? ''}
+                      onChange={(val) => setOption(id, val)}
+                    />
+                  );
+                }
+
+                // Standard option group (legacy or V2 non-freetext)
+                const group = attr
+                  ? attributeToOptionGroup(attr)
+                  : (optionGroups.find((g) => g.id === id) ?? null);
+                if (!group) return null;
                 return (
-                  <StepFreetext
-                    attribute={attr}
-                    value={selections.options[id] ?? ''}
-                    onChange={(val) => setOption(id, val)}
+                  <StepOption
+                    group={
+                      id === 'print_type'
+                        ? { ...group, values: group.values.filter(offeredPrint) }
+                        : group
+                    }
+                    selected={selections.options[id]}
+                    onSelect={(valueId) => {
+                      setOption(id, valueId);
+                      scheduleAutoAdvance(currentStep);
+                    }}
                   />
                 );
-              }
-
-              // Standard option group (legacy or V2 non-freetext)
-              const group = attr
-                ? attributeToOptionGroup(attr)
-                : optionGroups.find((g) => g.id === id) ?? null;
-              if (!group) return null;
-              return (
-                <StepOption
-                  group={group}
-                  selected={selections.options[id]}
-                  onSelect={(valueId) => {
-                    setOption(id, valueId);
-                    scheduleAutoAdvance(currentStep);
-                  }}
-                />
-              );
-            })()}
+              })()}
 
             {currentStepId === 'design' && (
               <StepDesign
@@ -1403,21 +1536,23 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
               <StepSizeGrid
                 sizeAttribute={sizeAttribute}
                 sizeQuantities={sizeQuantities}
-                tiers={sizeGridTiers}
-                unitPrice={sizeGridUnitPrice}
+                prices={sizes!}
+                requestedQuantity={selections.quantity}
                 minQuantity={product.configurator.quantity.min}
                 onSizeQuantityChange={setSizeQuantity}
               />
-            ) : currentStepId === 'quantity' && (
-              <StepQuantity
-                config={product.configurator.quantity}
-                quantity={selections.quantity}
-                optionGroups={optionGroups}
-                selectedOptions={selections.options}
-                unitsPerSheet={unitsPerSheet}
-                pricing={pricing}
-                onQuantityChange={setQuantity}
-              />
+            ) : (
+              currentStepId === 'quantity' && (
+                <StepQuantity
+                  config={product.configurator.quantity}
+                  quantity={selections.quantity}
+                  optionGroups={optionGroups}
+                  selectedOptions={selections.options}
+                  unitsPerSheet={unitsPerSheet}
+                  pricing={pricing}
+                  onQuantityChange={setQuantity}
+                />
+              )
             )}
 
             {currentStepId === 'summary' && pricing && (
@@ -1466,13 +1601,20 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
                   {pricing && (
                     <>
                       <p className="text-base font-bold text-gray-900 leading-tight">
-                        {pricing.total.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
+                        {pricing.total.toLocaleString('es-ES', {
+                          style: 'currency',
+                          currency: 'EUR',
+                        })}
                       </p>
                       <p className="text-xs text-gray-400 leading-tight">total</p>
                     </>
                   )}
                 </div>
-                <button type="button" onClick={goBack} className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 transition-all shrink-0">
+                <button
+                  type="button"
+                  onClick={goBack}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 transition-all shrink-0"
+                >
                   <ArrowLeft className="w-4 h-4" />
                   Anterior
                 </button>
@@ -1482,22 +1624,29 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
                   disabled={isAddingToCart}
                   className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 transition-colors shadow-sm shrink-0"
                 >
-                  {isAddingToCart ? <Loader className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
+                  {isAddingToCart ? (
+                    <Loader className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ShoppingCart className="w-4 h-4" />
+                  )}
                   Añadir
                 </button>
               </>
             ) : (
               <>
                 <div className="flex-1 min-w-0">
-                  {pricing ? (
+                  {pricing && !needsSelection ? (
                     <>
                       <p className="text-base font-bold text-gray-900 leading-tight">
-                        {pricing.total.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
+                        {pricing.total.toLocaleString('es-ES', {
+                          style: 'currency',
+                          currency: 'EUR',
+                        })}
                       </p>
                       <p className="text-xs text-gray-400 leading-tight">total</p>
                     </>
                   ) : (
-                    <p className="text-xs text-gray-400">Calculando…</p>
+                    <p className="text-xs text-gray-400">{waitingText}</p>
                   )}
                 </div>
                 <button
@@ -1545,7 +1694,8 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
               )}
             </div>
           )}
-          {pricing && currentStepId !== 'summary' && (
+          {needsSelection && <p className="text-center text-gray-700">{waitingText}</p>}{' '}
+          {pricing && !needsSelection && currentStepId !== 'summary' && (
             <PriceDisplay
               pricing={pricing}
               quantity={isSizeGrid ? sizeGridTotal : selections.quantity}

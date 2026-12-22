@@ -1,92 +1,163 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { calculateShipping, type ShippingQuote } from '../../../lib/shipping';
+import Checkout from '../Checkout';
+import { groupCart } from '../../cart/Bag';
+import { offeredPrint } from '../../../lib/workshopCatalog';
 
-// Mocks de dependencias con efectos colaterales
+vi.mock('../../../lib/firebase', () => ({ db: {} }));
+vi.mock('../../../lib/shipping', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/shipping')>()),
+  calculateShipping: vi.fn(),
+}));
 vi.mock('../../../lib/notifications', () => ({
-  notify: {
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-  },
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
-vi.mock('../../../lib/logger', () => ({
-  logger: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-  },
+vi.mock('../../../lib/analytics', () => ({
+  ANALYTICS_READY_EVENT: 'analytics-ready',
+  trackBeginCheckout: vi.fn(),
+  trackAddPaymentInfo: vi.fn(),
 }));
-
-// Mockear dirección (evitar fetch/red)
-vi.mock('../../../utils/address', async (orig) => {
-  const mod = (await orig()) as any;
+vi.mock('../../../lib/klaviyo', () => ({
+  klaviyoIdentify: vi.fn(),
+  klaviyoPlacedOrder: vi.fn(),
+  klaviyoStartedCheckout: vi.fn(),
+}));
+vi.mock('../../../lib/bundleDiscounts', () => ({
+  useBundleDiscounts: () => ({ totalDiscount: 0, appliedDiscounts: [] }),
+}));
+vi.mock('../../../utils/address', () => ({
+  lookupZipES: async () => null,
+  autocompleteStreetES: async () => [],
+  debounce: (fn: unknown) => fn,
+}));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: null, loading: false }) }));
+vi.mock('../../checkout/SecureCardPayment', () => ({
+  useSecureCardPayment: () => ({ CardElement: null }),
+}));
+vi.mock('../../../hooks/useConfirmDialog', () => ({
+  useConfirmDialog: () => ({ confirm: vi.fn(), ConfirmDialog: () => null }),
+}));
+vi.mock('../../../store/cartStore', async () => {
+  const { atom } = await import('nanostores');
   return {
-    ...mod,
-    lookupZipES: vi.fn(async () => ({ province: 'Madrid', cities: ['Madrid'] })),
-    autocompleteStreetES: vi.fn(async () => []),
+    cartStore: atom({
+      items: [{ id: 'p1', name: 'Camiseta', price: 10, quantity: 2, image: '/camiseta.jpg' }],
+      total: 20,
+    }),
+    cartLoadingStore: atom(false),
+    clearCart: vi.fn(),
+    updateCartItemQuantity: vi.fn(),
+    removeFromCart: vi.fn(),
   };
 });
 
-// Mock de useAuth para simular usuario no autenticado (wallet oculto)
-vi.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({ user: null }),
-}));
+const delivery: ShippingQuote = {
+  methodId: 'home',
+  methodName: 'Correos',
+  price: 8.80,
+  originalPrice: 8.80,
+  isFree: false,
+  estimatedDays: '3-5',
+  zoneId: 'islands',
+  zoneName: 'Canarias',
+};
+const pickup: ShippingQuote = {
+  ...delivery,
+  methodId: 'shop',
+  methodName: 'Recogida en tienda',
+  price: 0,
+  originalPrice: 0,
+};
+const zip = (value: string) =>
+  fireEvent.change(screen.getByLabelText(/Código postal/i), { target: { value } });
+const summary = () => within(screen.getByRole('complementary', { name: /Tu pedido/i }));
 
-// Mock de cartStore para evitar redirección y proporcionar items
-vi.mock('../../../store/cartStore', async () => {
-  const items = [{ id: 'p1', name: 'Prod 1', price: 10, quantity: 1, image: 'x.jpg' }];
-  const state = { items, total: 10 };
-  const listeners = new Set<(v: any) => void>();
-  const cartStore = {
-    get: () => state,
-    listen: (cb: (v: any) => void) => {
-      listeners.add(cb);
-      // immediate call like nanostores does
-      cb(state);
-      return () => listeners.delete(cb);
-    },
-  } as any;
-  return { cartStore, clearCart: vi.fn() };
+describe('Personalización del taller', () => {
+  it('agrupa tallas sin mezclar diseños ni productos y mantiene cada precio', () => {
+    const line = {
+      id: 'tee',
+      name: 'Camiseta',
+      price: 12.3,
+      quantity: 2,
+      image: '/tee.webp',
+      customization: { groupId: 'one' },
+    };
+    const xl = { ...line, quantity: 4, price: 14.1 };
+    const lines = [
+      line,
+      xl,
+      { ...line, customization: { groupId: 'two' } },
+      { ...line, id: 'polo' },
+    ];
+    const groups = groupCart(lines);
+    expect(groups.map((g) => g.length)).toEqual([2, 1, 1]);
+    expect(groups[0]!.reduce((sum, item) => sum + item.price * item.quantity, 0)).toBeCloseTo(81);
+    expect(lines).toHaveLength(4);
+  });
+  it('mantiene separados dos artículos sin grupo', () => {
+    const line = { id: 'fig', name: 'Figura', price: 50, quantity: 1, image: '/fig.webp' };
+    expect(groupCart([line, line])).toHaveLength(2);
+  });
+  it('oculta el bordado sin quitarlo de las reglas de la tarifa', () => {
+    const options = ['dtf', 'vinilo', 'bordado'].map((id) => ({ id, label: id }));
+    expect(options.filter(offeredPrint).map((o) => o.id)).toEqual(['dtf', 'vinilo']);
+    expect(options).toHaveLength(3);
+  });
 });
 
-import Checkout from '../Checkout';
-
-describe.skip('Checkout (UI)', () => {
+describe('Compra como invitado', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn());
+    vi.mocked(calculateShipping).mockResolvedValue([delivery, pickup]);
+    render(<Checkout />);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
   });
 
-  it('muestra errores al intentar pasar sin datos', async () => {
-    render(<Checkout />);
-
-    const nextBtn = await screen.findByRole('button', { name: /Continuar al Pago/i });
-    await userEvent.click(nextBtn);
-
-    // Debe permanecer en el paso 1: el título de pago no está
-    expect(screen.queryByText(/Método de Pago|Metodo de Pago/i)).toBeNull();
+  it('espera una tarifa antes de mostrar envío gratis o un importe final', () => {
+    expect(screen.getByText(/comprar como invitado/i)).toBeTruthy();
+    expect(summary().queryByText(/gratis/i)).toBeNull();
+    expect(summary().getByText(/Por calcular/i)).toBeTruthy();
+    expect(summary().queryByRole('button', { name: /Realizar pedido.*€/i })).toBeNull();
+    expect(calculateShipping).not.toHaveBeenCalled();
   });
 
-  it('permite avanzar a paso 2 con datos válidos mínimos', async () => {
-    render(<Checkout />);
+  it('distingue la recogida de un envío y actualiza el precio antes de confirmar', async () => {
+    zip('38760');
+    const pickupRadio = await screen.findByRole('radio', { name: /Recogida en tienda/i });
+    expect((pickupRadio as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: /Correos/i }));
+    expect(summary().getByRole('button', { name: /Realizar pedido.*28,80/ })).toBeTruthy();
+    fireEvent.click(pickupRadio);
+    expect(summary().getByRole('button', { name: /Realizar pedido.*20,00/ })).toBeTruthy();
+    expect(calculateShipping).toHaveBeenCalledTimes(1);
+    zip('');
+    expect(summary().getByText(/Por calcular/i)).toBeTruthy();
+    expect(summary().queryByText(/gratis/i)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 
-    // Completar campos requeridos de envío (placeholders exactos en el componente)
-    await userEvent.type(screen.getByPlaceholderText('Juan'), ' Juan');
-    await userEvent.type(screen.getByPlaceholderText('García'), '');
-    await userEvent.type(screen.getByPlaceholderText('tu@email.com'), 'ok@example.com');
-    await userEvent.type(screen.getByPlaceholderText('612 345 678'), '612345678');
-    await userEvent.type(screen.getByPlaceholderText('Calle Principal, 123, Piso 2'), ' Calle 123');
-    await userEvent.type(screen.getAllByPlaceholderText('Madrid')[0], ' Madrid');
-    await userEvent.type(screen.getAllByPlaceholderText('Madrid')[1], ' Madrid');
-    await userEvent.type(screen.getByPlaceholderText('28001'), '28001');
+  it('ignora respuestas tardías de la dirección anterior', async () => {
+    const slow = Promise.withResolvers<ShippingQuote[]>();
+    vi.mocked(calculateShipping).mockReturnValueOnce(slow.promise);
+    zip('38760');
+    zip('35001');
+    await screen.findByRole('radio', { name: /Correos/i });
+    await act(async () => slow.resolve([{ ...delivery, methodName: 'Antigua tarifa' }]));
+    expect(screen.queryByText('Antigua tarifa')).toBeNull();
+    expect(screen.getByText('Correos')).toBeTruthy();
+  });
 
-    const nextBtn = await screen.findByRole('button', { name: /Continuar al Pago/i });
-    await userEvent.click(nextBtn);
-
-    // Paso 2 debería estar visible
-    expect(await screen.findByText(/Método de Pago|Metodo de Pago/i)).toBeTruthy();
+  it('rechaza códigos fuera de Canarias y permite reintentar un cálculo fallido', async () => {
+    zip('28001');
+    expect(screen.getByRole('alert').textContent).toMatch(/Canarias/);
+    expect(calculateShipping).not.toHaveBeenCalled();
+    vi.mocked(calculateShipping).mockRejectedValueOnce(new Error('Sin conexión'));
+    zip('38760');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByRole('radio', { name: /Correos/i })).toBeTruthy();
   });
 });

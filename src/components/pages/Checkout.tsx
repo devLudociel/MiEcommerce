@@ -1,3 +1,4 @@
+import {acceptsShippingCoupon,deliverySummary} from '../../lib/deliveryRates';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useStore } from '@nanostores/react';
 import {
@@ -9,7 +10,7 @@ import {
 } from '../../store/cartStore';
 import type { CartItem } from '../../store/cartStore';
 import { safeImageSrc } from '../../lib/placeholders';
-import FreeShippingBar from '../cart/FreeShippingBar';
+import '../checkout/checkout.css';
 import { shippingInfoSchema } from '../../lib/validation/schemas';
 import { useFormValidation } from '../../hooks/useFormValidation';
 import { notify } from '../../lib/notifications';
@@ -21,7 +22,8 @@ import { useAuth } from '../hooks/useAuth';
 import { useSecureCardPayment } from '../checkout/SecureCardPayment';
 import type { Address } from '../../lib/userProfile';
 import CustomizationDetails from '../cart/CustomizationDetails';
-import { Trash2, Plus, Minus, Gift } from 'lucide-react';
+import { BagItem, groupCart } from '../cart/Bag';
+import { Trash2, Plus, Minus, Gift, ShoppingBag, ArrowDown, LockKeyhole, X } from 'lucide-react';
 // Analytics tracking
 import {
   ANALYTICS_READY_EVENT,
@@ -30,15 +32,11 @@ import {
 } from '../../lib/analytics';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 // Shipping system
-import ShippingSelector from '../checkout/ShippingSelector';
-import { isCanaryIslandsPostalCode, type ShippingQuote } from '../../lib/shipping';
+import ShippingSelector, { euro, useDelivery } from '../checkout/ShippingSelector';
+import { getCanaryIslandProvince, isCanaryIslandsPostalCode } from '../../lib/shipping';
 // Bundle discounts
 import { useBundleDiscounts } from '../../lib/bundleDiscounts';
-import {
-  klaviyoIdentify,
-  klaviyoPlacedOrder,
-  klaviyoStartedCheckout,
-} from '../../lib/klaviyo';
+import { klaviyoIdentify, klaviyoPlacedOrder, klaviyoStartedCheckout } from '../../lib/klaviyo';
 
 interface ShippingInfo {
   firstName: string;
@@ -160,9 +158,6 @@ export default function Checkout() {
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [showAddressSelector, setShowAddressSelector] = useState(false);
 
-  // Dynamic shipping from Firestore
-  const [selectedShippingQuote, setSelectedShippingQuote] = useState<ShippingQuote | null>(null);
-
   // Bundle discounts calculation
   const bundleDiscounts = useBundleDiscounts(cart.items);
 
@@ -214,6 +209,21 @@ export default function Checkout() {
     showToastOnError: false,
     formName: 'Checkout-Shipping',
   });
+
+  const addressField = (field: keyof ShippingInfo) => ({
+    'data-address': field,
+    'aria-invalid': Boolean(shippingValidation.errors[field]),
+    'aria-describedby': shippingValidation.errors[field] ? 'error-' + field : undefined,
+    onInput: () => {
+      if (shippingValidation.errors[field]) shippingValidation.clearFieldError(field);
+    },
+  });
+  const fieldError = (field: keyof ShippingInfo) =>
+    shippingValidation.errors[field] && (
+      <p className="text-sm text-red-800 mt-2" id={'error-' + field}>
+        {shippingValidation.errors[field]}
+      </p>
+    );
 
   // Track flags keep GA4 and Klaviyo independent. GA4 may initialize later
   // when the shopper grants analytics consent on this page.
@@ -269,22 +279,6 @@ export default function Checkout() {
     };
   }, [authLoading, isCartSyncing, cart.items, cart.total]);
 
-  // Redirect to home if cart is empty (after initialization)
-  // BUT: Don't redirect if we're processing a payment or already have an order
-  useEffect(() => {
-    if (
-      !authLoading &&
-      !isCartSyncing &&
-      cart.items.length === 0 &&
-      !isProcessing &&
-      !orderId &&
-      typeof window !== 'undefined'
-    ) {
-      logger.warn('[Checkout] Cart is empty, redirecting to home');
-      window.location.href = '/';
-    }
-  }, [authLoading, cart.items.length, isCartSyncing, isProcessing, orderId]);
-
   // Load wallet balance when user is authenticated
   useEffect(() => {
     if (!user) {
@@ -330,6 +324,34 @@ export default function Checkout() {
     loadWalletBalance();
   }, [user]);
 
+  // Helper function to fill shipping form from saved address
+  const fillAddressFromSaved = useCallback(
+    (address: Address, onlyIfEmpty = false) => {
+      const [firstName, ...lastNameParts] = (address.fullName || '').split(' ');
+      setShippingInfo((prev) =>
+        onlyIfEmpty && (prev.firstName || prev.zipCode)
+          ? prev
+          : {
+              ...prev,
+              firstName: firstName || '',
+              lastName: lastNameParts.join(' ') || '',
+              email: prev.email || user?.email || '', // Keep existing email or use user's
+              phone: address.phone || '',
+              address: address.line1 || '',
+              city: address.city || '',
+              state: address.state || '',
+              zipCode: address.zip || '',
+              country: address.country || 'España',
+            }
+      );
+      if (!onlyIfEmpty) {
+        setShowAddressSelector(false);
+        notify.success('Dirección cargada correctamente');
+      }
+    },
+    [user?.email]
+  );
+
   // Load saved addresses and auto-fill with default shipping address
   useEffect(() => {
     if (!user) {
@@ -337,6 +359,7 @@ export default function Checkout() {
       return;
     }
 
+    let cancelled = false;
     const loadSavedAddresses = async () => {
       try {
         logger.info('[Checkout] Loading saved addresses', { userId: user.uid });
@@ -354,47 +377,26 @@ export default function Checkout() {
         const data = await response.json();
         const addresses: Address[] = data?.addresses ?? [];
 
+        if (cancelled) return;
         setSavedAddresses(addresses);
 
-        if (addresses.length > 0) {
-          // Auto-fill with default shipping address if form is empty
-          const defaultShipping = addresses.find((addr) => addr.isDefaultShipping);
-          if (defaultShipping && !shippingInfo.firstName) {
-            fillAddressFromSaved(defaultShipping);
-            logger.info('[Checkout] Auto-filled with default shipping address');
-          }
-        }
+        const defaultShipping = addresses.find((addr) => addr.isDefaultShipping);
+        if (defaultShipping) fillAddressFromSaved(defaultShipping, true);
       } catch (error) {
         logger.error('[Checkout] Error loading saved addresses', error);
       }
     };
 
-    loadSavedAddresses();
-  }, [user]);
-
-  // Helper function to fill shipping form from saved address
-  const fillAddressFromSaved = (address: Address) => {
-    const [firstName, ...lastNameParts] = (address.fullName || '').split(' ');
-    setShippingInfo((prev) => ({
-      ...prev,
-      firstName: firstName || '',
-      lastName: lastNameParts.join(' ') || '',
-      email: prev.email || user?.email || '', // Keep existing email or use user's
-      phone: address.phone || '',
-      address: address.line1 || '',
-      city: address.city || '',
-      state: address.state || '',
-      zipCode: address.zip || '',
-      country: address.country || 'España',
-    }));
-    setShowAddressSelector(false);
-    notify.success('Dirección cargada correctamente');
-  };
+    void loadSavedAddresses();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, fillAddressFromSaved]);
 
   // Auto-fill email for logged-in users
   useEffect(() => {
-    if (user && user.email && !shippingInfo.email) {
-      setShippingInfo((prev) => ({ ...prev, email: user.email || '' }));
+    if (user?.email) {
+      setShippingInfo((prev) => (prev.email ? prev : { ...prev, email: user.email || '' }));
     }
   }, [user]);
 
@@ -410,7 +412,11 @@ export default function Checkout() {
         window.clearTimeout(klaviyoIdentifyTimer.current);
       }
       klaviyoIdentifyTimer.current = window.setTimeout(() => {
-        klaviyoIdentify(email, shippingInfo.firstName || undefined, shippingInfo.lastName || undefined);
+        klaviyoIdentify(
+          email,
+          shippingInfo.firstName || undefined,
+          shippingInfo.lastName || undefined
+        );
         klaviyoEmailIdentified.current = email;
       }, 600);
     }
@@ -427,10 +433,12 @@ export default function Checkout() {
     const zip = shippingInfo.zipCode;
     if (!/^\d{5}$/.test(zip)) {
       setCitySuggestions([]);
+      setZipLoading(false);
       return;
     }
 
     let cancelled = false;
+    setCitySuggestions([]);
     setZipLoading(true);
 
     lookupZipES(zip)
@@ -439,18 +447,13 @@ export default function Checkout() {
 
         logger.debug('[Checkout] ZIP lookup result', info);
 
-        // Auto-fill province if available and not already set
-        if (info.province && !shippingInfo.state) {
-          setShippingInfo((prev) => ({ ...prev, state: info.province || '' }));
-        }
-
         // Set city suggestions
         if (info.cities.length > 0) {
           setCitySuggestions(info.cities);
 
           // Auto-fill city if there's only one option
-          if (info.cities.length === 1 && !shippingInfo.city) {
-            setShippingInfo((prev) => ({ ...prev, city: info.cities[0] || '' }));
+          if (info.cities.length === 1) {
+            setShippingInfo((prev) => ({ ...prev, city: prev.city || info.cities[0] || '' }));
           }
         }
       })
@@ -467,42 +470,42 @@ export default function Checkout() {
   }, [shippingInfo.zipCode]);
 
   // Debounced street autocomplete
-  const handleStreetAutocomplete = useCallback(
-    debounce(async (text: string) => {
-      if (text.length < 3) {
-        setStreetSuggestions([]);
-        return;
-      }
+  const handleStreetAutocomplete = useMemo(
+    () =>
+      debounce(async (text: string) => {
+        if (text.length < 3) {
+          setStreetSuggestions([]);
+          return;
+        }
 
-      try {
-        const suggestions = await autocompleteStreetES(text, {
-          postcode: shippingInfo.zipCode,
-          city: shippingInfo.city,
-        });
+        try {
+          const suggestions = await autocompleteStreetES(text, {
+            postcode: shippingInfo.zipCode,
+            city: shippingInfo.city,
+          });
 
-        logger.debug('[Checkout] Street autocomplete results', { count: suggestions.length });
-        setStreetSuggestions(suggestions);
-      } catch (error) {
-        logger.warn('[Checkout] Street autocomplete failed', error);
-        setStreetSuggestions([]);
-      }
-    }, 350),
+          logger.debug('[Checkout] Street autocomplete results', { count: suggestions.length });
+          setStreetSuggestions(suggestions);
+        } catch (error) {
+          logger.warn('[Checkout] Street autocomplete failed', String(error));
+          setStreetSuggestions([]);
+        }
+      }, 350),
     [shippingInfo.zipCode, shippingInfo.city]
   );
 
   const subtotal = cart.total;
+  const delivery = useDelivery(shippingInfo.zipCode, shippingInfo.state, subtotal);
+  const selectedShippingQuote = delivery.selectedQuote;
+  const hasProvince = CANARY_PROVINCES.includes(shippingInfo.state);
+  const showFinalTotal = !!selectedShippingQuote && hasProvince;
+  const itemCount = cart.items.reduce((count, item) => count + item.quantity, 0);
   const couponDiscount = appliedCoupon?.discountAmount || 0;
   const bundleDiscount = bundleDiscounts.totalDiscount || 0;
 
-  // PERFORMANCE: Memoize shipping cost calculation
-  const shippingCost = useMemo(() => {
-    // Free shipping from coupon overrides everything
-    if (appliedCoupon?.freeShipping) {
-      return 0;
-    }
-    // Use the selected shipping quote price (already handles free shipping threshold)
-    return selectedShippingQuote?.price ?? 0;
-  }, [appliedCoupon?.freeShipping, selectedShippingQuote?.price]);
+  const shippingCoupon=appliedCoupon?.freeShipping && acceptsShippingCoupon(selectedShippingQuote?.methodName);
+  const activeCoupon=appliedCoupon?.freeShipping&&!shippingCoupon?null:appliedCoupon;
+  const shippingCost=shippingCoupon?0:(selectedShippingQuote?.price??0);
 
   // PERFORMANCE: Memoize tax calculation
   const taxInfo = useMemo(() => {
@@ -571,7 +574,7 @@ export default function Checkout() {
 
       logger.info('[Checkout] Cart storage cleared successfully');
     } catch (storageError) {
-      logger.warn('[Checkout] Failed to clear cart storage', storageError);
+      logger.warn('[Checkout] Failed to clear cart storage', String(storageError));
     }
   }, [user]);
 
@@ -632,7 +635,7 @@ export default function Checkout() {
           paymentMethod: paymentInfo.method === 'card' ? 'Stripe' : paymentInfo.method,
         });
       } catch (klaviyoError) {
-        logger.warn('[Checkout] Klaviyo placed order tracking failed', klaviyoError);
+        logger.warn('[Checkout] Klaviyo placed order tracking failed', String(klaviyoError));
       }
 
       // Execute post-payment actions (wallet debit, coupon tracking, cashback, email)
@@ -697,7 +700,7 @@ export default function Checkout() {
               sessionStorage.setItem('checkout:lastOrder', JSON.stringify(parsed));
             }
           } catch (storageError) {
-            logger.warn('[Checkout] Failed to update stored order status', storageError);
+            logger.warn('[Checkout] Failed to update stored order status', String(storageError));
           }
         }
       }
@@ -746,43 +749,46 @@ export default function Checkout() {
     },
   });
 
-  const cancelPendingOrder = useCallback(async (orderIdToCancel: string, key: string) => {
-    if (!orderIdToCancel || !key) {
-      return;
-    }
-
-    try {
-      const token = user ? await user.getIdToken() : null;
-      const response = await fetch('/api/cancel-order', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          orderId: orderIdToCancel,
-          idempotencyKey: key,
-          reason: 'payment_failed',
-        }),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        logger.warn('[Checkout] Failed to auto-cancel pending order', {
-          orderId: orderIdToCancel,
-          status: response.status,
-          body: errorText,
-        });
-      } else {
-        logger.info('[Checkout] Pending order cancelled after payment failure', {
-          orderId: orderIdToCancel,
-        });
+  const cancelPendingOrder = useCallback(
+    async (orderIdToCancel: string, key: string) => {
+      if (!orderIdToCancel || !key) {
+        return;
       }
-    } catch (error) {
-      logger.error('[Checkout] Error cancelling pending order', error);
-    }
-  }, [user]);
+
+      try {
+        const token = user ? await user.getIdToken() : null;
+        const response = await fetch('/api/cancel-order', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            orderId: orderIdToCancel,
+            idempotencyKey: key,
+            reason: 'payment_failed',
+          }),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          logger.warn('[Checkout] Failed to auto-cancel pending order', {
+            orderId: orderIdToCancel,
+            status: response.status,
+            body: errorText,
+          });
+        } else {
+          logger.info('[Checkout] Pending order cancelled after payment failure', {
+            orderId: orderIdToCancel,
+          });
+        }
+      } catch (error) {
+        logger.error('[Checkout] Error cancelling pending order', error);
+      }
+    },
+    [user]
+  );
 
   // PERFORMANCE: Memoize coupon handlers
   const handleApplyCoupon = useCallback(async () => {
@@ -825,11 +831,22 @@ export default function Checkout() {
     }
   }, [couponCode, subtotal, user?.uid]);
 
+  // Los cupones se validan para un importe concreto. Evita reutilizarlos tras editar el carrito.
+  const quotedSubtotal = React.useRef(subtotal);
+  useEffect(() => {
+    if (subtotal !== quotedSubtotal.current && appliedCoupon) {
+      setAppliedCoupon(null);
+      setCouponCode(appliedCoupon.code);
+      notify.info('El importe ha cambiado. Vuelve a aplicar el cupón.');
+    }
+    quotedSubtotal.current = subtotal;
+  }, [subtotal, appliedCoupon]);
+
   const handleRemoveCoupon = useCallback(() => {
-    logger.info('[Checkout] Removing coupon', appliedCoupon);
+    logger.info('[Checkout] Removing coupon');
     setAppliedCoupon(null);
     notify.success('Cupón eliminado');
-  }, [appliedCoupon]);
+  }, []);
 
   // Handler for removing cart items with confirmation
   const handleRemoveCartItem = useCallback(
@@ -871,14 +888,17 @@ export default function Checkout() {
     }
 
     // Validate shipping info
-    logger.debug('[Checkout] Validating shipping info', shippingInfo);
+    logger.debug('[Checkout] Validating shipping info');
     const result = await shippingValidation.validate(shippingInfo);
 
     if (!result.success) {
       const firstError = Object.values(result.errors!)[0];
       notify.error(firstError || 'Por favor, corrige los errores en el formulario de envío');
       logger.warn('[Checkout] Validation failed', result.errors);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const [invalidField] = Object.keys(result.errors ?? {});
+      if (invalidField) {
+        document.querySelector<HTMLElement>(`[data-address="${invalidField}"]`)?.focus();
+      }
       return;
     }
 
@@ -921,8 +941,8 @@ export default function Checkout() {
           variantId: item.variantId,
           quantity: item.quantity,
         })),
-        couponId: appliedCoupon?.id || null,
-        couponCode: appliedCoupon?.code || null,
+        couponId: activeCoupon?.id || null,
+        couponCode: activeCoupon?.code || null,
         useWallet,
         paymentMethod: paymentInfo.method,
         shippingMethodId: selectedShippingQuote?.methodId || null,
@@ -976,8 +996,8 @@ export default function Checkout() {
           savedAmount: d.savedAmount,
         })),
         couponDiscount,
-        couponCode: appliedCoupon?.code,
-        couponId: appliedCoupon?.id,
+        couponCode: activeCoupon?.code,
+        couponId: activeCoupon?.id,
         shippingCost,
         tax,
         taxType: taxInfo.name,
@@ -1003,8 +1023,11 @@ export default function Checkout() {
         throw new Error('Error al guardar la orden');
       }
 
-      const { orderId: newOrderId, totals, orderAccessToken: newOrderAccessToken } =
-        await response.json();
+      const {
+        orderId: newOrderId,
+        totals,
+        orderAccessToken: newOrderAccessToken,
+      } = await response.json();
       const resolvedOrderAccessToken =
         typeof newOrderAccessToken === 'string' ? newOrderAccessToken : null;
       const resolvedTotals = totals || {
@@ -1095,12 +1118,13 @@ export default function Checkout() {
     shippingInfo,
     billingInfo,
     useSameAddress,
-    appliedCoupon,
+    activeCoupon,
     useWallet,
     walletDiscount,
     paymentInfo,
     subtotal,
     bundleDiscount,
+    couponDiscount,
     bundleDiscounts.appliedDiscounts,
     shippingCost,
     tax,
@@ -1114,9 +1138,9 @@ export default function Checkout() {
 
   if (authLoading || isCartSyncing) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white py-8 mt-32 flex items-center justify-center">
+      <div className="shop-checkout min-h-[50vh] flex items-center justify-center">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <div className="w-16 h-16 border-4 border-[#bd1454] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
           <p className="text-gray-600 font-medium">Cargando carrito...</p>
         </div>
       </div>
@@ -1124,30 +1148,63 @@ export default function Checkout() {
   }
 
   if (cart.items.length === 0) {
-    return null;
+    if (isProcessing || orderId)
+      return (
+        <p className="p-12 text-center" role="status">
+          Comprobando tu pedido…
+        </p>
+      );
+    return (
+      <section className="bag-empty my-12">
+        <ShoppingBag size={40} />
+        <h1>Tu carrito está vacío</h1>
+        <p>Elige una pieza para empezar tu pedido.</p>
+        <a className="ia-cta" href="/productos">
+          Explorar el catálogo
+        </a>
+      </section>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white py-8 mt-32">
-      <div className="container mx-auto px-6">
-        {/* Page Header */}
-        <div className="max-w-6xl mx-auto mb-8">
-          <h1 className="text-4xl font-black text-gray-900 mb-2">Finalizar Compra</h1>
-          <p className="text-gray-600">Completa tus datos para recibir tu pedido</p>
+    <div className="shop-checkout">
+      <div className="mx-auto max-w-6xl">
+        <a className="checkout-return" href="/cart">
+          ← Volver a mi carrito
+        </a>
+        <div className="checkout-heading">
+          <div>
+            <h1>Finalizar compra</h1>
+            {!user && <p>Puedes comprar como invitado, sin crear una cuenta.</p>}
+          </div>
+          <a className="checkout-jump" href="#pedido">
+            <ShoppingBag size={18} aria-hidden="true" />
+            Ver mi pedido · {itemCount} {itemCount === 1 ? 'artículo' : 'artículos'}
+            <ArrowDown size={16} aria-hidden="true" />
+          </a>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
-          {/* Left Column - Forms */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Shipping Information */}
-            <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-bold text-gray-900">Información de Envío</h2>
+        <nav className="checkout-index" aria-label="Secciones de la compra">
+          <a href="#entrega">
+            <b>1</b> Entrega
+          </a>
+          <a href="#datos">
+            <b>2</b> Tus datos
+          </a>
+          <a href="#pago">
+            <b>3</b> Pago
+          </a>
+        </nav>
+        <div className="checkout-grid">
+          <div className="checkout-main">
+            <div className="checkout-panel" id="entrega">
+              <div className="flex flex-wrap gap-2 items-center justify-between mb-5">
+                <h2>Entrega</h2>
                 {savedAddresses.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowAddressSelector(!showAddressSelector)}
-                    className="text-sm font-medium text-cyan-600 hover:text-cyan-700 transition-colors"
+                    className="text-sm font-medium text-[#bd1454] hover:underline transition-colors"
                   >
                     {showAddressSelector ? 'Ocultar direcciones' : 'Usar dirección guardada'}
                   </button>
@@ -1156,7 +1213,7 @@ export default function Checkout() {
 
               {/* Saved Addresses Selector */}
               {showAddressSelector && savedAddresses.length > 0 && (
-                <div className="mb-6 p-4 bg-cyan-50 rounded-lg border border-cyan-100">
+                <div className="mb-6 p-4 bg-[#fff4f8] rounded-lg border border-[#e8d0d9]">
                   <p className="text-sm font-medium text-gray-700 mb-3">
                     Selecciona una dirección:
                   </p>
@@ -1166,14 +1223,14 @@ export default function Checkout() {
                         key={addr.id}
                         type="button"
                         onClick={() => fillAddressFromSaved(addr)}
-                        className="w-full text-left p-3 rounded-lg border border-gray-200 hover:border-cyan-500 hover:bg-white transition-all"
+                        className="w-full text-left p-3 rounded-lg border border-gray-200 hover:border-[#bd1454] hover:bg-white transition-all"
                       >
                         <div className="font-medium text-gray-900">{addr.fullName}</div>
                         <div className="text-sm text-gray-600">
                           {addr.line1}, {addr.city}, {addr.state} {addr.zip}
                         </div>
                         {addr.isDefaultShipping && (
-                          <span className="text-xs font-medium text-cyan-600">
+                          <span className="text-xs font-medium text-[#bd1454]">
                             Dirección predeterminada
                           </span>
                         )}
@@ -1183,7 +1240,74 @@ export default function Checkout() {
                 </div>
               )}
 
-              {/* Shipping Form */}
+              <p className="mb-4 text-sm text-gray-600">Envíos a Canarias · {deliverySummary}</p>
+              <div className="grid gap-4 sm:grid-cols-2 mb-5">
+                <div className="relative">
+                  <label
+                    className="block text-sm font-medium text-gray-700 mb-2"
+                    htmlFor="shipping-zip"
+                  >
+                    Código postal *
+                  </label>
+                  <input
+                    id="shipping-zip"
+                    {...addressField('zipCode')}
+                    autoComplete="shipping postal-code"
+                    type="text"
+                    value={shippingInfo.zipCode}
+                    inputMode="numeric"
+                    maxLength={5}
+                    onChange={(e) => {
+                      const zipCode = e.target.value.replace(/\D/g, '');
+                      setShippingInfo((prev) => ({
+                        ...prev,
+                        zipCode,
+                        state: getCanaryIslandProvince(zipCode) || '',
+                      }));
+                    }}
+                    className="checkout-field"
+                    placeholder="38760"
+                    required
+                  />
+                  {fieldError('zipCode')}
+                  {zipLoading && (
+                    <div className="absolute right-3 top-10">
+                      <div className="w-5 h-5 border-2 border-[#bd1454] border-t-transparent rounded-full animate-spin"></div>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    className="block text-sm font-medium text-gray-700 mb-2"
+                    htmlFor="shipping-state"
+                  >
+                    Provincia *
+                  </label>
+                  <select
+                    id="shipping-state"
+                    {...addressField('state')}
+                    autoComplete="shipping address-level1"
+                    value={shippingInfo.state}
+                    onChange={(e) => setShippingInfo({ ...shippingInfo, state: e.target.value })}
+                    className="checkout-field"
+                    required
+                  >
+                    <option value="">Selecciona una provincia</option>
+                    {CANARY_PROVINCES.map((province) => (
+                      <option key={province} value={province}>
+                        {province}
+                      </option>
+                    ))}
+                  </select>
+                  {fieldError('state')}
+                </div>
+              </div>
+              <ShippingSelector delivery={delivery} freeShipping={appliedCoupon?.freeShipping} />
+            </div>
+
+            <div className="checkout-panel" id="datos">
+              <h2 className="mb-5">Tus datos</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label
@@ -1194,15 +1318,18 @@ export default function Checkout() {
                   </label>
                   <input
                     id="shipping-first-name"
+                    {...addressField('firstName')}
+                    autoComplete="shipping given-name"
                     type="text"
                     value={shippingInfo.firstName}
                     onChange={(e) =>
                       setShippingInfo({ ...shippingInfo, firstName: e.target.value })
                     }
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                    className="checkout-field"
                     placeholder="Tu nombre"
                     required
                   />
+                  {fieldError('firstName')}
                 </div>
 
                 <div>
@@ -1214,13 +1341,16 @@ export default function Checkout() {
                   </label>
                   <input
                     id="shipping-last-name"
+                    {...addressField('lastName')}
+                    autoComplete="shipping family-name"
                     type="text"
                     value={shippingInfo.lastName}
                     onChange={(e) => setShippingInfo({ ...shippingInfo, lastName: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                    className="checkout-field"
                     placeholder="Tus apellidos"
                     required
                   />
+                  {fieldError('lastName')}
                 </div>
 
                 <div>
@@ -1228,17 +1358,20 @@ export default function Checkout() {
                     className="block text-sm font-medium text-gray-700 mb-2"
                     htmlFor="shipping-email"
                   >
-                    Email *
+                    Correo electrónico *
                   </label>
                   <input
                     id="shipping-email"
+                    {...addressField('email')}
+                    autoComplete="shipping email"
                     type="email"
                     value={shippingInfo.email}
                     onChange={(e) => setShippingInfo({ ...shippingInfo, email: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                    className="checkout-field"
                     placeholder="tu@email.com"
                     required
                   />
+                  {fieldError('email')}
                 </div>
 
                 <div>
@@ -1250,13 +1383,16 @@ export default function Checkout() {
                   </label>
                   <input
                     id="shipping-phone"
+                    {...addressField('phone')}
+                    autoComplete="shipping tel"
                     type="tel"
                     value={shippingInfo.phone}
                     onChange={(e) => setShippingInfo({ ...shippingInfo, phone: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                    className="checkout-field"
                     placeholder="+34 600 000 000"
                     required
                   />
+                  {fieldError('phone')}
                 </div>
 
                 <div className="md:col-span-2 relative">
@@ -1268,16 +1404,19 @@ export default function Checkout() {
                   </label>
                   <input
                     id="shipping-address"
+                    {...addressField('address')}
+                    autoComplete="shipping street-address"
                     type="text"
                     value={shippingInfo.address}
                     onChange={(e) => {
                       setShippingInfo({ ...shippingInfo, address: e.target.value });
                       handleStreetAutocomplete(e.target.value);
                     }}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                    className="checkout-field"
                     placeholder="Calle, número, piso..."
                     required
                   />
+                  {fieldError('address')}
                   {/* Street Autocomplete Suggestions */}
                   {streetSuggestions.length > 0 && (
                     <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
@@ -1289,7 +1428,7 @@ export default function Checkout() {
                             setShippingInfo({ ...shippingInfo, address: suggestion.label });
                             setStreetSuggestions([]);
                           }}
-                          className="w-full text-left px-4 py-2 hover:bg-cyan-50 transition-colors"
+                          className="w-full text-left px-4 py-2 hover:bg-[#fff4f8] transition-colors"
                         >
                           <div className="font-medium text-gray-900">{suggestion.label}</div>
                           {suggestion.postcode && (
@@ -1304,42 +1443,22 @@ export default function Checkout() {
                 <div className="relative">
                   <label
                     className="block text-sm font-medium text-gray-700 mb-2"
-                    htmlFor="shipping-zip"
-                  >
-                    Código Postal *
-                  </label>
-                  <input
-                    id="shipping-zip"
-                    type="text"
-                    value={shippingInfo.zipCode}
-                    onChange={(e) => setShippingInfo({ ...shippingInfo, zipCode: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
-                    placeholder="28001"
-                    required
-                  />
-                  {zipLoading && (
-                    <div className="absolute right-3 top-10">
-                      <div className="w-5 h-5 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <label
-                    className="block text-sm font-medium text-gray-700 mb-2"
                     htmlFor="shipping-city"
                   >
                     Ciudad *
                   </label>
                   <input
                     id="shipping-city"
+                    {...addressField('city')}
+                    autoComplete="shipping address-level2"
                     type="text"
                     value={shippingInfo.city}
                     onChange={(e) => setShippingInfo({ ...shippingInfo, city: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
-                    placeholder="Madrid"
+                    className="checkout-field"
+                    placeholder="Los Llanos de Aridane"
                     required
                   />
+                  {fieldError('city')}
                   {/* City Suggestions */}
                   {citySuggestions.length > 1 && (
                     <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg">
@@ -1351,7 +1470,7 @@ export default function Checkout() {
                             setShippingInfo({ ...shippingInfo, city });
                             setCitySuggestions([]);
                           }}
-                          className="w-full text-left px-4 py-2 hover:bg-cyan-50 transition-colors"
+                          className="w-full text-left px-4 py-2 hover:bg-[#fff4f8] transition-colors"
                         >
                           {city}
                         </button>
@@ -1363,44 +1482,21 @@ export default function Checkout() {
                 <div>
                   <label
                     className="block text-sm font-medium text-gray-700 mb-2"
-                    htmlFor="shipping-state"
-                  >
-                    Provincia *
-                  </label>
-                  <select
-                    id="shipping-state"
-                    value={shippingInfo.state}
-                    onChange={(e) => setShippingInfo({ ...shippingInfo, state: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
-                    required
-                  >
-                    <option value="">Selecciona una provincia</option>
-                    {CANARY_PROVINCES.map((province) => (
-                      <option key={province} value={province}>
-                        {province}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-amber-600 mt-1">
-                    Actualmente solo realizamos envíos a las Islas Canarias
-                  </p>
-                </div>
-
-                <div>
-                  <label
-                    className="block text-sm font-medium text-gray-700 mb-2"
                     htmlFor="shipping-country"
                   >
                     País *
                   </label>
                   <input
                     id="shipping-country"
+                    {...addressField('country')}
+                    autoComplete="shipping country-name"
                     type="text"
                     value={shippingInfo.country}
                     onChange={(e) => setShippingInfo({ ...shippingInfo, country: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                    className="checkout-field"
                     required
                   />
+                  {fieldError('country')}
                 </div>
 
                 <div className="md:col-span-2">
@@ -1412,19 +1508,22 @@ export default function Checkout() {
                   </label>
                   <textarea
                     id="shipping-notes"
+                    maxLength={500}
+                    {...addressField('notes')}
                     value={shippingInfo.notes || ''}
                     onChange={(e) => setShippingInfo({ ...shippingInfo, notes: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                    className="checkout-field"
                     rows={3}
                     placeholder="Instrucciones especiales de entrega..."
                   />
+                  {fieldError('notes')}
                 </div>
               </div>
             </div>
 
             {/* Billing Information */}
-            <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Información de Facturación</h2>
+            <div className="checkout-panel">
+              <h2 className="mb-4">Facturación</h2>
 
               <div className="mb-4">
                 <label
@@ -1436,10 +1535,10 @@ export default function Checkout() {
                     type="checkbox"
                     checked={useSameAddress}
                     onChange={(e) => setUseSameAddress(e.target.checked)}
-                    className="w-5 h-5 text-cyan-600 border-gray-300 rounded focus:ring-2 focus:ring-cyan-500"
+                    className="w-5 h-5 text-[#bd1454] border-gray-300 rounded focus:ring-2 focus:ring-[#bd1454]"
                   />
                   <span className="text-sm font-medium text-gray-700">
-                    Usar la misma dirección de envío
+                    Usar la dirección de mis datos
                   </span>
                 </label>
               </div>
@@ -1451,7 +1550,7 @@ export default function Checkout() {
                       className="block text-sm font-medium text-gray-700 mb-2"
                       htmlFor="billing-fiscal-name"
                     >
-                      Nombre Fiscal
+                      Nombre fiscal
                     </label>
                     <input
                       id="billing-fiscal-name"
@@ -1460,7 +1559,7 @@ export default function Checkout() {
                       onChange={(e) =>
                         setBillingInfo({ ...billingInfo, fiscalName: e.target.value })
                       }
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                      className="checkout-field"
                     />
                   </div>
 
@@ -1476,7 +1575,7 @@ export default function Checkout() {
                       type="text"
                       value={billingInfo.address}
                       onChange={(e) => setBillingInfo({ ...billingInfo, address: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                      className="checkout-field"
                     />
                   </div>
 
@@ -1492,7 +1591,7 @@ export default function Checkout() {
                       type="text"
                       value={billingInfo.zipCode}
                       onChange={(e) => setBillingInfo({ ...billingInfo, zipCode: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                      className="checkout-field"
                     />
                   </div>
 
@@ -1508,7 +1607,7 @@ export default function Checkout() {
                       type="text"
                       value={billingInfo.city}
                       onChange={(e) => setBillingInfo({ ...billingInfo, city: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                      className="checkout-field"
                     />
                   </div>
 
@@ -1523,7 +1622,7 @@ export default function Checkout() {
                       id="billing-state"
                       value={billingInfo.state}
                       onChange={(e) => setBillingInfo({ ...billingInfo, state: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                      className="checkout-field"
                     >
                       <option value="">Selecciona una provincia</option>
                       {CANARY_PROVINCES.map((province) => (
@@ -1546,7 +1645,7 @@ export default function Checkout() {
                       type="text"
                       value={billingInfo.country}
                       onChange={(e) => setBillingInfo({ ...billingInfo, country: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                      className="checkout-field"
                     />
                   </div>
                 </div>
@@ -1564,31 +1663,19 @@ export default function Checkout() {
                   type="text"
                   value={billingInfo.nifCif}
                   onChange={(e) => setBillingInfo({ ...billingInfo, nifCif: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
+                  className="checkout-field"
                   placeholder="12345678X"
                 />
               </div>
             </div>
 
-            {/* Shipping Method - Dynamic from Firestore */}
-            <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Método de Envío</h2>
-              <ShippingSelector
-                postalCode={shippingInfo.zipCode}
-                province={shippingInfo.state}
-                cartTotal={subtotal}
-                selectedMethodId={selectedShippingQuote?.methodId}
-                onSelectMethod={setSelectedShippingQuote}
-              />
-            </div>
-
             {/* Payment Method */}
-            <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Método de Pago</h2>
+            <div className="checkout-panel" id="pago">
+              <h2 className="mb-4">Método de pago</h2>
 
               <div className="space-y-3 mb-6">
                 <label
-                  className="flex items-center p-4 border-2 border-gray-200 rounded-lg cursor-pointer hover:border-cyan-500 transition-all"
+                  className="checkout-option"
                   htmlFor="payment-card"
                   aria-label="Tarjeta de Crédito/Débito"
                 >
@@ -1601,35 +1688,16 @@ export default function Checkout() {
                     onChange={(e) =>
                       setPaymentInfo({ ...paymentInfo, method: e.target.value as 'card' })
                     }
-                    className="w-5 h-5 text-cyan-600 focus:ring-2 focus:ring-cyan-500"
+                    className="w-5 h-5 text-[#bd1454] focus:ring-2 focus:ring-[#bd1454]"
                   />
-                  <div className="ml-3 flex-1">
-                    <span className="font-medium text-gray-900">Tarjeta de Crédito/Débito</span>
+                  <div className="flex-1">
+                    <span className="font-medium text-gray-900">Tarjeta de crédito o débito</span>
                     <div className="text-sm text-gray-500 mt-1">Pago seguro con Stripe</div>
                   </div>
                 </label>
 
                 <label
-                  className="flex items-center p-4 border-2 border-gray-200 rounded-lg cursor-pointer hover:border-cyan-500 transition-all opacity-50"
-                  htmlFor="payment-paypal"
-                  aria-label="PayPal"
-                >
-                  <input
-                    id="payment-paypal"
-                    type="radio"
-                    name="paymentMethod"
-                    value="paypal"
-                    disabled
-                    className="w-5 h-5 text-cyan-600 focus:ring-2 focus:ring-cyan-500"
-                  />
-                  <div className="ml-3 flex-1">
-                    <span className="font-medium text-gray-900">PayPal</span>
-                    <div className="text-sm text-gray-500 mt-1">Próximamente</div>
-                  </div>
-                </label>
-
-                <label
-                  className="flex items-center p-4 border-2 border-gray-200 rounded-lg cursor-pointer hover:border-cyan-500 transition-all"
+                  className="checkout-option"
                   htmlFor="payment-transfer"
                   aria-label="Transferencia Bancaria"
                 >
@@ -1642,10 +1710,10 @@ export default function Checkout() {
                     onChange={(e) =>
                       setPaymentInfo({ ...paymentInfo, method: e.target.value as 'transfer' })
                     }
-                    className="w-5 h-5 text-cyan-600 focus:ring-2 focus:ring-cyan-500"
+                    className="w-5 h-5 text-[#bd1454] focus:ring-2 focus:ring-[#bd1454]"
                   />
-                  <div className="ml-3 flex-1">
-                    <span className="font-medium text-gray-900">Transferencia Bancaria</span>
+                  <div className="flex-1">
+                    <span className="font-medium text-gray-900">Transferencia bancaria</span>
                     <div className="text-sm text-gray-500 mt-1">Enviaremos los datos por email</div>
                   </div>
                 </label>
@@ -1658,132 +1726,126 @@ export default function Checkout() {
                 </div>
               )}
             </div>
-
-            {/* Terms and Submit */}
-            <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100">
-              <label
-                className="flex items-start space-x-3 cursor-pointer mb-6"
-                htmlFor="checkout-accept-terms"
-              >
-                <input
-                  id="checkout-accept-terms"
-                  type="checkbox"
-                  checked={acceptTerms}
-                  onChange={(e) => setAcceptTerms(e.target.checked)}
-                  className="w-5 h-5 text-cyan-600 border-gray-300 rounded focus:ring-2 focus:ring-cyan-500 mt-0.5"
-                />
-                <span className="text-sm text-gray-600">
-                  Acepto los{' '}
-                  <a href="/terminos-condiciones" className="text-cyan-600 hover:underline">
-                    términos y condiciones
-                  </a>{' '}
-                  y la{' '}
-                  <a href="/politica-privacidad" className="text-cyan-600 hover:underline">
-                    política de privacidad
-                  </a>
-                </span>
-              </label>
-
-              <button
-                onClick={handlePlaceOrder}
-                disabled={isProcessing || !acceptTerms}
-                className="w-full py-4 bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-bold rounded-xl hover:from-cyan-700 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg hover:shadow-xl"
-              >
-                {isProcessing ? (
-                  <span className="flex items-center justify-center">
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
-                    Procesando...
-                  </span>
-                ) : (
-                  `Realizar Pedido - ${total.toFixed(2)} €`
-                )}
-              </button>
-            </div>
           </div>
 
-          {/* Right Column - Order Summary */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-100 sticky top-36">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Resumen del Pedido</h2>
-
+          <aside className="checkout-side" id="pedido" aria-labelledby="pedido-title">
+            <div className="checkout-panel checkout-summary">
+              <h2 id="pedido-title" className="mb-5">
+                Tu pedido
+              </h2>
+              {cart.items.some((i) => i.customization?.designMode === 'send-later') && (
+                <p className="checkout-later">
+                  Tienes archivos pendientes. Podrás enviarlos después de hacer el pedido.
+                </p>
+              )}
               {/* Cart Items */}
-              <div className="space-y-4 mb-6 max-h-96 overflow-y-auto">
-                {cart.items.map((item) => (
-                  <div
-                    key={item.variantKey ?? `${item.id}-${item.variantId ?? 'nv'}`}
-                    className="relative bg-gray-50 rounded-lg p-3 border border-gray-200 hover:border-cyan-300 transition-all"
-                  >
-                    {/* Delete Button */}
-                    <button
-                      onClick={() => handleRemoveCartItem(item)}
-                      className="absolute top-2 right-2 p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors group"
-                      title="Eliminar del carrito"
-                    >
-                      <Trash2 className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                    </button>
-
-                    <div className="flex gap-3">
-                      <img
-                        src={safeImageSrc(item.image)}
-                        alt={item.name}
-                        className="w-20 h-20 object-cover rounded-lg border border-gray-200"
+              <div className="space-y-4 mb-5 lg:max-h-72 lg:overflow-y-auto">
+                {groupCart(cart.items).map((lines) => {
+                  const item = lines[0]!;
+                  if (lines.length > 1)
+                    return (
+                      <BagItem
+                        key={item.variantKey}
+                        lines={lines}
+                        locked={validatingCoupon || isProcessing}
                       />
-                      <div className="flex-1 min-w-0 pr-8">
-                        <h3 className="font-semibold text-gray-900 text-sm mb-1 truncate">
-                          {item.name}
-                        </h3>
-                        {item.variantName && (
-                          <p className="text-xs text-gray-500 mb-1">Variante: {item.variantName}</p>
-                        )}
+                    );
+                  return (
+                    <div
+                      key={item.variantKey ?? `${item.id}-${item.variantId ?? 'nv'}`}
+                      className="checkout-item"
+                    >
+                      {/* Delete Button */}
+                      <button
+                        onClick={() => handleRemoveCartItem(item)}
+                        className="checkout-remove"
+                        aria-label={'Eliminar ' + item.name}
+                        title="Eliminar del carrito"
+                        disabled={validatingCoupon || isProcessing}
+                      >
+                        <Trash2 size={17} aria-hidden="true" />
+                      </button>
 
-                        {/* Quantity Controls */}
-                        <div className="flex items-center gap-2 mb-2">
-                          <button
-                            onClick={() =>
-                              updateCartItemQuantity(item.id, item.variantId, item.quantity - 1, item.variantKey)
-                            }
-                            disabled={item.quantity <= 1}
-                            className="p-1 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                            title="Disminuir cantidad"
-                          >
-                            <Minus className="w-3 h-3 text-gray-600" />
-                          </button>
-                          <span className="text-sm font-semibold text-gray-700 min-w-[2rem] text-center">
-                            {item.quantity}
-                          </span>
-                          <button
-                            onClick={() =>
-                              updateCartItemQuantity(item.id, item.variantId, item.quantity + 1, item.variantKey)
-                            }
-                            className="p-1 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-all"
-                            title="Aumentar cantidad"
-                          >
-                            <Plus className="w-3 h-3 text-gray-600" />
-                          </button>
-                          <span className="text-xs text-gray-500 ml-1">unidades</span>
-                        </div>
-
-                        {/* Price */}
-                        <div className="flex items-baseline gap-2">
-                          {item.quantity > 1 && (
-                            <span className="text-xs text-gray-500">
-                              {item.price.toFixed(2)} € × {item.quantity} =
-                            </span>
+                      <div className="flex gap-3">
+                        <img
+                          src={safeImageSrc(item.image)}
+                          alt={item.name}
+                          className="checkout-image"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-base mb-1 pr-10">{item.name}</h3>
+                          {item.variantName && !item.customization?.option_size_label && (
+                            <p className="text-xs text-gray-500 mb-1">
+                              Variante: {item.variantName}
+                            </p>
                           )}
-                          <p className="font-bold text-cyan-600 text-base">
-                            {(item.price * item.quantity).toFixed(2)} €
-                          </p>
-                        </div>
 
-                        {/* Customization Details */}
-                        <CustomizationDetails customization={item.customization} />
+                          {/* Quantity Controls */}
+                          {item.variantKey || item.customization ? (
+                            <p className="mb-1 text-sm text-gray-600">
+                              {item.quantity} {item.quantity === 1 ? 'unidad' : 'unidades'} ·
+                              Personalizado
+                            </p>
+                          ) : (
+                            <div className="checkout-counter">
+                              <button
+                                onClick={() =>
+                                  updateCartItemQuantity(
+                                    item.id,
+                                    item.variantId,
+                                    item.quantity - 1,
+                                    item.variantKey
+                                  )
+                                }
+                                disabled={item.quantity <= 1 || validatingCoupon || isProcessing}
+                                aria-label={'Disminuir cantidad de ' + item.name}
+                                title="Disminuir cantidad"
+                              >
+                                <Minus className="w-3 h-3 text-gray-600" />
+                              </button>
+                              <span className="text-sm font-semibold text-gray-700 min-w-[2rem] text-center">
+                                {item.quantity}
+                              </span>
+                              <button
+                                onClick={() =>
+                                  updateCartItemQuantity(
+                                    item.id,
+                                    item.variantId,
+                                    item.quantity + 1,
+                                    item.variantKey
+                                  )
+                                }
+                                aria-label={'Aumentar cantidad de ' + item.name}
+                                title="Aumentar cantidad"
+                                disabled={validatingCoupon || isProcessing}
+                              >
+                                <Plus className="w-3 h-3 text-gray-600" />
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Price */}
+                          <div className="flex items-baseline flex-wrap gap-x-2 gap-y-1">
+                            {item.quantity > 1 && (
+                              <span className="text-xs text-gray-500">
+                                {euro.format(item.price)} × {item.quantity} =
+                              </span>
+                            )}
+                            <p className="font-bold text-[#bd1454] text-base">
+                              {euro.format(item.price * item.quantity)}
+                            </p>
+                          </div>
+
+                          {/* Customization Details */}
+                          <CustomizationDetails customization={item.customization} />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
-              <div className="border-t border-gray-200 pt-4 mb-4"></div>
+              <div className="border-t border-gray-200 mb-5"></div>
 
               {/* Coupon Input */}
               <div className="mb-6">
@@ -1793,13 +1855,14 @@ export default function Checkout() {
                       <div className="font-medium text-green-800 text-sm">
                         Cupón: {appliedCoupon.code}
                       </div>
-                      <div className="text-xs text-green-600">{appliedCoupon.description}</div>
+                      <div className="text-xs text-green-600">{appliedCoupon.freeShipping?'Válido solo para envíos con Correos.':appliedCoupon.description}</div>
                     </div>
                     <button
                       onClick={handleRemoveCoupon}
+                      aria-label="Quitar cupón"
                       className="ml-2 text-red-600 hover:text-red-700 text-sm font-medium"
                     >
-                      ✕
+                      <X size={20} aria-hidden="true" />
                     </button>
                   </div>
                 ) : (
@@ -1809,12 +1872,13 @@ export default function Checkout() {
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
                       placeholder="Código de cupón"
-                      className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
+                      aria-label="Código de cupón"
+                      className="flex-1 min-w-0 px-3 py-2 text-sm border border-gray-300 rounded-lg"
                     />
                     <button
                       onClick={handleApplyCoupon}
                       disabled={validatingCoupon || !couponCode.trim()}
-                      className="px-4 py-2 bg-cyan-600 text-white text-sm font-medium rounded-lg hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      className="checkout-apply"
                     >
                       {validatingCoupon ? '...' : 'Aplicar'}
                     </button>
@@ -1833,12 +1897,12 @@ export default function Checkout() {
                     <div className="flex-1">
                       <div className="font-medium text-gray-900 text-sm">Usar saldo Monedero</div>
                       <div className="text-xs text-gray-600 mt-1">
-                        Saldo disponible: {walletBalance.toFixed(2)} €
+                        Saldo disponible: {euro.format(walletBalance)}
                       </div>
                       {walletPromoBalance > 0 && (
                         <div className="text-[11px] text-purple-700 mt-1">
-                          Bono de bienvenida: {walletPromoBalance.toFixed(2)} € (usable en compras
-                          ≥ {walletPromoMinPurchase} €)
+                          Bono de bienvenida: {walletPromoBalance.toFixed(2)} € (usable en compras ≥{' '}
+                          {walletPromoMinPurchase} €)
                         </div>
                       )}
                       {walletMinPurchaseApplies && (
@@ -1868,26 +1932,24 @@ export default function Checkout() {
                   </div>
                   {bundleDiscounts.appliedDiscounts.map((discount, idx) => (
                     <div key={idx} className="text-xs text-green-600 ml-6">
-                      {discount.bundleName}: Ahorras {discount.savedAmount.toFixed(2)} €
+                      {discount.bundleName}: Ahorras {euro.format(discount.savedAmount)}
                     </div>
                   ))}
                 </div>
               )}
 
-              <FreeShippingBar subtotal={subtotal} className="mb-4" />
-
               {/* Price Breakdown */}
-              <div className="space-y-3">
+              <div className="checkout-prices" aria-live="polite" aria-atomic="true">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">Subtotal:</span>
-                  <span className="font-medium text-gray-900">{subtotal.toFixed(2)} €</span>
+                  <span className="font-medium text-gray-900">{euro.format(subtotal)}</span>
                 </div>
 
                 {bundleDiscount > 0 && (
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">Descuento pack:</span>
                     <span className="font-medium text-green-600">
-                      -{bundleDiscount.toFixed(2)} €
+                      -{euro.format(bundleDiscount)}
                     </span>
                   </div>
                 )}
@@ -1896,58 +1958,108 @@ export default function Checkout() {
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">Descuento cupón:</span>
                     <span className="font-medium text-green-600">
-                      -{couponDiscount.toFixed(2)} €
+                      -{euro.format(couponDiscount)}
                     </span>
                   </div>
                 )}
 
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">
-                    Envío{selectedShippingQuote ? ` (${selectedShippingQuote.methodName})` : ''}:
-                  </span>
-                  <span className="font-medium text-gray-900">
-                    {shippingCost === 0 ? (
-                      <span className="text-green-600 font-bold">GRATIS</span>
-                    ) : (
-                      `${shippingCost.toFixed(2)} €`
-                    )}
+                <div className="flex justify-between gap-3 text-sm">
+                  <span>{selectedShippingQuote?.methodName || 'Entrega'}</span>
+                  <span className="font-semibold shrink-0">
+                    {shippingCoupon
+                      ? 'Gratis con cupón'
+                      : !selectedShippingQuote
+                        ? 'Por calcular'
+                        : shippingCost === 0
+                          ? 'Sin coste'
+                          : euro.format(shippingCost)}
                   </span>
                 </div>
 
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">{taxInfo.label}:</span>
-                  <span className="font-medium text-gray-900">{tax.toFixed(2)} €</span>
+                  <span>{hasProvince ? taxInfo.label : 'Impuestos'}</span>
+                  <span className="font-medium">
+                    {hasProvince ? euro.format(tax) : 'Según provincia'}
+                  </span>
                 </div>
 
                 {useWallet && walletDiscount > 0 && (
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">Descuento monedero:</span>
                     <span className="font-medium text-purple-600">
-                      -{walletDiscount.toFixed(2)} €
+                      -{euro.format(walletDiscount)}
                     </span>
                   </div>
                 )}
 
-                <div className="border-t border-gray-200 pt-3 mt-3">
-                  <div className="flex justify-between items-center">
-                    <span className="text-lg font-bold text-gray-900">Total:</span>
-                    <span className="text-2xl font-black text-cyan-600">{total.toFixed(2)} €</span>
-                  </div>
+                <div className="flex justify-between items-center border-t border-gray-200 pt-4 mt-4">
+                  <span className="text-lg font-bold">Total</span>
+                  {showFinalTotal ? (
+                    <span className="text-2xl font-bold">{euro.format(total)}</span>
+                  ) : (
+                    <span className="text-sm font-semibold">Pendiente</span>
+                  )}
                 </div>
               </div>
+              {!showFinalTotal && (
+                <a
+                  className="checkout-link"
+                  href={shippingInfo.zipCode.length === 5 ? '#entrega' : '#shipping-zip'}
+                >
+                  {shippingInfo.zipCode.length === 5
+                    ? 'Revisa la provincia y elige una opción de entrega'
+                    : 'Añade tu código postal para calcular el total'}
+                </a>
+              )}
 
-              {/* Free Shipping Progress */}
-              {selectedShippingQuote &&
-                !selectedShippingQuote.isFree &&
-                selectedShippingQuote.originalPrice > 0 && (
-                  <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                    <p className="text-xs text-blue-800 font-medium">
-                      Consulta los métodos de envío disponibles para tu código postal
-                    </p>
-                  </div>
-                )}
+              <label
+                className="flex gap-3 items-start cursor-pointer my-5 text-sm"
+                htmlFor="checkout-accept-terms"
+              >
+                <input
+                  id="checkout-accept-terms"
+                  type="checkbox"
+                  checked={acceptTerms}
+                  onChange={(e) => setAcceptTerms(e.target.checked)}
+                  className="w-5 h-5 mt-0.5 shrink-0"
+                />
+                <span>
+                  Acepto los{' '}
+                  <a
+                    href="/terminos-condiciones"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="checkout-link"
+                  >
+                    términos y condiciones
+                  </a>{' '}
+                  y la{' '}
+                  <a
+                    href="/politica-privacidad"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="checkout-link"
+                  >
+                    política de privacidad
+                  </a>
+                </span>
+              </label>
+
+              <button
+                type="button"
+                onClick={handlePlaceOrder}
+                disabled={isProcessing || validatingCoupon || !acceptTerms || !showFinalTotal}
+                className="checkout-confirm"
+              >
+                <LockKeyhole size={17} aria-hidden="true" />
+                {isProcessing
+                  ? 'Procesando…'
+                  : showFinalTotal
+                    ? `Realizar pedido · ${euro.format(total)}`
+                    : 'Realizar pedido'}
+              </button>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
 

@@ -1,0 +1,28 @@
+---
+import AdminNav from '../components/admin/AdminNav';
+import AdminDashboard from '../components/admin/AdminDashboard';
+const home=Astro.url.searchParams.has('inicio');
+import WorkshopBoard from '../components/admin/WorkshopBoard';
+import {dateKey,type Job} from '../lib/production/board';
+import {claveDia,sumarDias} from '../lib/production/calculations';
+import '../styles/global.css';
+import '../styles/tienda.css';
+if(!import.meta.env.DEV)return new Response(null,{status:404});
+const today=new Date(dateKey(new Date())+'T12:00:00');
+const day=(n:number)=>claveDia(sumarDias(today,n));
+const rows:Partial<Job>[]=[
+ {product:'Figura de resina · MINIYO Original',box:{name:'Lucía',version:'original',message:'Tu historia en miniatura'},price:54.9,machine:'resin',personMinutes:420,machineMinutes:210,status:'in_production',suggested:true,due:day(0)},
+ {product:'Camiseta de algodón · DTF',quantity:6,machine:'dtf',personMinutes:45,machineMinutes:18,due:day(1)},
+ {product:'Sudadera con capucha',machine:'dtf',personMinutes:20,machineMinutes:24,due:day(2)},
+ {product:'Taza mágica',machine:'manual',personMinutes:10,machineMinutes:325,status:'in_production',due:day(2)},
+ {product:'Gorra con relieve',machine:'cap',quantity:3,day:day(1),personMinutes:35,machineMinutes:9,due:day(2)},
+ {product:'Talega estampada',machine:'dtf',personMinutes:10,machineMinutes:150,day:day(2),due:day(3)},
+ {product:'MINIYO Pop Clásico',box:{name:'Carlos',style:'pop',version:'original'},price:54.9,quantity:1,day:'',machine:'resin',needsFile:true},
+ {product:'Camiseta infantil',machine:'dtf',day:day(1),status:'ready',personMinutes:15,machineMinutes:12},
+ {product:'Taza con foto',day:'',pendingPayment:true},
+ {orderId:'IA-8117',product:'MINIYO Pop Clásico · Ana',machine:'resin',day:'',pendingPayment:true,needsFile:true},
+ {orderId:'IA-8117',itemIndex:1,product:'MINIYO Pop Clásico · Luis',machine:'resin',day:'',pendingPayment:true},
+];
+const demo:Job[]=rows.map((entry,i)=>({product:'Muestra',orderId:'IA-'+(8126-i),version:'example',itemIndex:0,machine:'other',quantity:1,day:day(0),due:'',source:i%3===2?'WhatsApp':'Tienda',personMinutes:null,machineMinutes:null,status:'pending',suggested:false,pendingPayment:false,needsFile:false,...entry}));
+---
+<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Mi taller · Demostración local</title></head><body ><AdminNav demo path="/taller-demo" client:load/><main>{home?<AdminDashboard client:load demo={demo}/>:<WorkshopBoard client:load demo={demo}/>}</main></body></html>

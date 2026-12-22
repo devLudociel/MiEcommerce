@@ -1,11 +1,9 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdminDashboard from '../../components/admin/AdminDashboard';
+Astro.response.headers.set('Cache-Control','private, no-store');
 ---
 
-<BaseLayout title="Dashboard Admin - ImprimeArte">
-  <div class="min-h-screen bg-gray-50">
-    <!-- PERFORMANCE: client:idle instead of client:load to not block initial interactivity -->
-    <AdminDashboard client:idle />
-  </div>
+<BaseLayout title="Resumen del taller | ImprimeArte">
+  <AdminDashboard client:load />
 </BaseLayout>

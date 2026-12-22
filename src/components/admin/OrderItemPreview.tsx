@@ -7,7 +7,7 @@
  * - Útil para producción: ver resultado final sin adivinar coordenadas
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 interface ImageTransform {
   x: number;
@@ -19,7 +19,7 @@ interface ImageTransform {
 interface CustomizationValue {
   fieldLabel?: string;
   fieldId?: string;
-  value?: string;
+  value?: string | number;
   imageUrl?: string;
   imagePath?: string;
   imageTransform?: ImageTransform;
@@ -46,7 +46,7 @@ function extractStoragePath(url: string): string | null {
   }
   const parts = url.split('/o/');
   if (parts.length < 2) return null;
-  return decodeURIComponent(parts[1].split('?')[0]);
+  return decodeURIComponent(parts[1]!.split('?')[0]!);
 }
 
 export default function OrderItemPreview({ item, signedUrls }: OrderItemPreviewProps) {
@@ -64,7 +64,7 @@ export default function OrderItemPreview({ item, signedUrls }: OrderItemPreviewP
     (v: CustomizationValue) =>
       v.fieldLabel?.toLowerCase().includes('color') || v.fieldId?.toLowerCase().includes('color')
   );
-  const selectedColor = colorField?.value?.toLowerCase();
+  const selectedColor = String(colorField?.value ?? '').toLowerCase();
 
   // Buscar imágenes subidas
   const frontImageField = values.find((v: CustomizationValue) => {
@@ -94,7 +94,7 @@ export default function OrderItemPreview({ item, signedUrls }: OrderItemPreviewP
 
   // NOTA: Las imágenes base deberían venir del schema del producto
   // Por ahora, usamos placeholders. Idealmente esto vendría de la orden.
-  const getFallbackBaseImage = (side: 'front' | 'back') => {
+  const getFallbackBaseImage = (_side: 'front' | 'back') => {
     // Esto debería obtenerse del schema guardado en la orden
     // Por ahora retornamos null para usar un placeholder
     return null;

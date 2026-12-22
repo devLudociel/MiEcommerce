@@ -1,3 +1,4 @@
+import { workflow } from '../../lib/production/flow';
 // src/pages/api/update-order-status.ts
 import type { APIRoute } from 'astro';
 import { getAdminDb } from '../../lib/firebase-admin';
@@ -104,7 +105,14 @@ export const POST: APIRoute = async ({ request }) => {
       updateData.adminNotes = adminNotes;
     }
 
-    await orderRef.update(updateData);
+    const flow = workflow(orderSnap.data() || {});
+    if ((status === 'delivered' && !flow.canDeliver) || status === 'shipped') {
+      return new Response(
+        JSON.stringify({ error: 'Comprueba la salida en la ficha del pedido.' }),
+        { status: 409 }
+      );
+    }
+    await orderRef.update(updateData, { lastUpdateTime: orderSnap.updateTime! });
 
     // Log status change
     await db.collection('order_status_history').add({
@@ -152,7 +160,11 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(
       JSON.stringify({
         error: 'Error actualizando estado del pedido',
-        details: import.meta.env.DEV ? (error instanceof Error ? error.message : undefined) : undefined,
+        details: import.meta.env.DEV
+          ? error instanceof Error
+            ? error.message
+            : undefined
+          : undefined,
       }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );

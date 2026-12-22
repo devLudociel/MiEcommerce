@@ -1,17 +1,12 @@
+import { shopName } from '../../lib/workshopCatalog';
+import { workshopCategory, workshopText, treatsSlug } from '../../lib/workshopCatalog';
+import { getFeaturedProduct, catalogueImage } from '../../lib/featuredProducts';
+import { matchesProductQuery } from '../../lib/productQuery';
 import { useEffect, useState } from 'react';
 import { db } from '../../lib/firebase';
 import { safeImageSrc } from '../../lib/placeholders';
 import { trackSearch } from '../../lib/analytics';
-import {
-  collection,
-  getDocs,
-  query as fsQuery,
-  where,
-  orderBy,
-  startAt,
-  endAt,
-  limit as fsLimit,
-} from 'firebase/firestore';
+import { collection, getDocs, query as fsQuery, where } from 'firebase/firestore';
 
 export interface SearchResult {
   id: string;
@@ -73,12 +68,6 @@ export const useSearch = (): UseSearchReturn => {
    * Verifica si el texto contiene todas las palabras de búsqueda
    * Ejemplo: searchText="figura hello" matchea "Figura resina de Hello Kitty"
    */
-  const matchesSearchTerms = (text: string, searchTerms: string[]): boolean => {
-    const normalizedText = normalizeText(text);
-    // Todas las palabras de búsqueda deben aparecer en el texto
-    return searchTerms.every((term) => normalizedText.includes(term));
-  };
-
   const performSearch = async (q: string) => {
     setIsLoading(true);
     setError(null);
@@ -88,7 +77,7 @@ export const useSearch = (): UseSearchReturn => {
 
       // Siempre usar fallback: traer más productos y filtrar en cliente
       // Esto permite búsqueda flexible sin necesidad de índices complejos
-      const q2 = fsQuery(coll, where('active', '==', true), fsLimit(50));
+      const q2 = fsQuery(coll, where('active', '==', true));
       const snap = await getDocs(q2);
 
       // Normalizar términos de búsqueda y dividir en palabras
@@ -99,16 +88,19 @@ export const useSearch = (): UseSearchReturn => {
       const res: SearchResult[] = [];
       snap.forEach((doc) => {
         const data: any = doc.data();
-        const name: string = data?.name || '';
-        const desc: string = data?.description || '';
-        const tags: string[] = data?.tags || [];
-        const category: string = data?.category || '';
+        const section = workshopCategory(data.slug);
+        if (!section) return;
+        const name: string =
+          shopName(data.slug) ?? getFeaturedProduct(data.slug)?.name ?? data?.name ?? '';
+        const desc = workshopText(data?.description || '', data.slug);
+        const tags: string[] = data.slug === treatsSlug ? [] : data?.tags || [];
+        const category = section.name;
 
         // Buscar en múltiples campos
-        const searchableText = `${name} ${desc} ${tags.join(' ')} ${category}`;
+        const searchableText = `${name} ${desc} ${workshopText(tags.join(' '))} ${category}`;
 
         // El producto matchea si contiene TODAS las palabras de búsqueda
-        const matches = searchTerms.length === 0 || matchesSearchTerms(searchableText, searchTerms);
+        const matches = matchesProductQuery(searchableText, q, data.slug);
 
         if (matches) {
           res.push({
@@ -116,8 +108,11 @@ export const useSearch = (): UseSearchReturn => {
             slug: data?.slug,
             name,
             description: desc,
-            price: data?.basePrice ?? 0,
-            image: safeImageSrc(data?.images?.[0]),
+            price:
+              data.slug === treatsSlug
+                ? 16.8
+                : (getFeaturedProduct(data.slug)?.price ?? (Number(data?.basePrice) || 0)),
+            image: catalogueImage(data.slug, safeImageSrc(data?.images?.[0])),
             category: category,
           });
         }

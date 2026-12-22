@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from '../save-order';
-import { createDb } from './testDb';
 
+const createIntent = vi.hoisted(() =>
+  vi.fn(async () => ({ id: 'pi_pack', client_secret: 'test_pack' }))
+);
+vi.mock('stripe', () => ({
+  default: class StripeTest {
+    paymentIntents = { create: createIntent };
+  },
+}));
 // Mock CSRF protection (tested separately, should not block business logic tests)
 vi.mock('../../../lib/csrf', () => ({
   validateCSRF: vi.fn(() => ({ valid: true })),
@@ -23,7 +30,8 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 
 // Mock Admin DB provider
-vi.mock('../../../lib/firebase-admin', () => {
+vi.mock('../../../lib/firebase-admin', async () => {
+  const { createDb } = await import('./testDb');
   const db = createDb();
   return {
     getAdminDb: () => db,
@@ -256,3 +264,112 @@ describe('API save-order', () => {
     expect(data.error).toBe('INSUFFICIENT_STOCK');
   });
 });
+
+it.each([
+  ['Correos', 8.8, 100, 164.9],
+  ['MRW urgente', 14, 0, 178.9],
+] as const)(
+  'conserva cada referencia y recalcula un pack con %s al reintentar',
+  async (name, basePrice, freeShippingThreshold, total) => {
+    const { __mockDb: db } = (await import('../../../lib/firebase-admin')) as any;
+    db.data.shipping_zones.canarias = {
+      active: true,
+      priority: 10,
+      provinces: ['Santa Cruz de Tenerife'],
+      postalCodes: [],
+    };
+    db.data.shipping_methods.pack = {
+      active: true,
+      zoneId: 'canarias',
+      name,
+      basePrice,
+      freeShippingThreshold,
+    };
+    db.data.products.mini = {
+      name: 'MINIYO',
+      slug: 'figuras-personalizadas-3d',
+      basePrice: 19.9,
+      active: true,
+      tags: [],
+      configurator: {
+        version: 2,
+        steps: ['attribute:tamano', 'summary'],
+        attributes: [
+          { id: 'tamano', type: 'select', required: true, label: 'Tamaño', options: [] },
+        ],
+      },
+    };
+    const items = ['Ana', 'Beto', 'Clara'].map((person, i) => ({
+      productId: 'mini',
+      name: 'MINIYO',
+      quantity: 1,
+      price: 1,
+      customization: {
+        groupId: 'familia',
+        option_tamano: 'original',
+        option_estilo: 'pop',
+        option_nombre_caja: person,
+        uploadedImagePath: 'configurator-uploads/mini/' + i + '.png',
+        designMode: 'ready',
+        ...(i === 1 ? { option_mascota: 'si' } : {}),
+      },
+    }));
+    const key = 'mini-pack-test-' + freeShippingThreshold;
+    const body = JSON.stringify({
+      idempotencyKey: key,
+      checkoutId: key,
+      items,
+      shippingInfo: {
+        fullName: 'Prueba Taller',
+        email: 'test@example.com',
+        phone: '123456789',
+        address: 'Calle Test 123',
+        city: 'Los Llanos de Aridane',
+        state: 'Santa Cruz de Tenerife',
+        zipCode: '38760',
+        country: 'España',
+        shippingMethodId: 'pack',
+      },
+      usedWallet: false,
+    });
+    const save = async () => {
+      const request = new Request('http://local/api/save-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      const response = await POST({ request } as any);
+      const result = await response.json();
+      expect(response.status, JSON.stringify(result)).toBe(200);
+      return result;
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-24T11:00:00Z'));
+      const { orderId: id, orderAccessToken } = await save();
+      expect((await save()).orderId).toBe(id);
+      const { POST: pay } = await import('../create-payment-intent');
+      const request = new Request('http://local/api/create-payment-intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: id, orderAccessToken }),
+      });
+      createIntent.mockClear();
+      const payment = await pay({ request } as any);
+      expect(payment.status, await payment.text()).toBe(200);
+      expect(createIntent).toHaveBeenCalledTimes(1);
+      expect(createIntent).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: Math.round(total * 100), currency: 'eur' }),
+        { idempotencyKey: 'pi_' + id }
+      );
+      const order = db.data.orders[id];
+      expect(order.total).toBe(total);
+      expect(order.items.map((row: any) => row.customization)).toEqual(
+        items.map((i) => i.customization)
+      );
+      expect(order.items.map((row: any) => row.price)).toEqual([49.97, 64.97, 49.96]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);

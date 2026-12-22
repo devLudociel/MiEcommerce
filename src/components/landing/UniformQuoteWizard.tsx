@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { type FormEvent, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,9 +12,7 @@ import {
   Package2,
   Palette,
   ShieldCheck,
-  Shirt,
   Sparkles,
-  Star,
   Users,
 } from 'lucide-react';
 import { trackLandingFormSubmit } from '../../lib/analytics/landingTracking';
@@ -41,8 +39,6 @@ type Choice = {
 
 const LANDING_SLUG = 'uniformes-canarias';
 const WHATSAPP_NUMBER = '34645341452';
-const PRODUCT_IMAGE =
-  'https://firebasestorage.googleapis.com/v0/b/ecommerce-ia-2ecf4.firebasestorage.app/o/products%2F1775415684674_0_poloPersonalizado.png?alt=media&token=890c17e2-41b7-40c6-811e-26a05d214fd5';
 
 const initialForm: FormState = {
   project: '',
@@ -60,7 +56,7 @@ const projectChoices: Choice[] = [
   {
     value: 'Uniformes para empresa',
     label: 'Uniformes para empresa',
-    note: 'Camisas, polos, delantales y ropa laboral',
+    note: 'Camisetas y sudaderas con tu logo',
     icon: BriefcaseBusiness,
   },
   {
@@ -70,8 +66,8 @@ const projectChoices: Choice[] = [
     icon: Users,
   },
   {
-    value: 'Ropa laboral personalizada',
-    label: 'Ropa laboral',
+    value: 'Sudaderas personalizadas',
+    label: 'Sudaderas',
     note: 'Prendas resistentes con nombre o logotipo',
     icon: HardHat,
   },
@@ -112,16 +108,46 @@ const islandChoices: Choice[] = [
 }));
 
 const deadlineChoices: Choice[] = [
-  { value: 'En 1–2 semanas', label: '1–2 semanas', note: 'Lo necesito pronto', icon: CalendarClock },
-  { value: 'En 3–4 semanas', label: '3–4 semanas', note: 'Tengo algo de margen', icon: CalendarClock },
+  {
+    value: 'En 1–2 semanas',
+    label: '1–2 semanas',
+    note: 'Lo necesito pronto',
+    icon: CalendarClock,
+  },
+  {
+    value: 'En 3–4 semanas',
+    label: '3–4 semanas',
+    note: 'Tengo algo de margen',
+    icon: CalendarClock,
+  },
   { value: 'En 1–2 meses', label: '1–2 meses', note: 'Estoy organizándolo', icon: CalendarClock },
-  { value: 'Todavía no lo sé', label: 'Sin fecha', note: 'Quiero orientarme primero', icon: Lightbulb },
+  {
+    value: 'Todavía no lo sé',
+    label: 'Sin fecha',
+    note: 'Quiero orientarme primero',
+    icon: Lightbulb,
+  },
 ];
 
 const designChoices: Choice[] = [
-  { value: 'Tengo el logo o diseño listo', label: 'Lo tengo listo', note: 'Ya dispongo del archivo', icon: CheckCircle2 },
-  { value: 'Tengo una idea, pero necesito ayuda', label: 'Tengo una idea', note: 'Necesito ayuda para prepararla', icon: Palette },
-  { value: 'Necesito ayuda desde cero', label: 'Desde cero', note: 'Quiero que me asesoren', icon: Sparkles },
+  {
+    value: 'Tengo el logo o diseño listo',
+    label: 'Lo tengo listo',
+    note: 'Ya dispongo del archivo',
+    icon: CheckCircle2,
+  },
+  {
+    value: 'Tengo una idea, pero necesito ayuda',
+    label: 'Tengo una idea',
+    note: 'Necesito ayuda para prepararla',
+    icon: Palette,
+  },
+  {
+    value: 'Necesito ayuda desde cero',
+    label: 'Desde cero',
+    note: 'Quiero que me asesoren',
+    icon: Sparkles,
+  },
 ];
 
 function ChoiceGrid({
@@ -214,9 +240,10 @@ export default function UniformQuoteWizard() {
 
   const choose = (field: keyof FormState, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
-    window.setTimeout(() => setStep((current) => Math.min(current + 1, 5)), 180);
+    setStep(Math.min(step + 1, 5));
   };
 
+  const [whatsappLink, setWhatsappLink] = useState('');
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.consent) return;
@@ -247,6 +274,7 @@ export default function UniformQuoteWizard() {
       .filter(Boolean)
       .join('\n');
 
+    setWhatsappLink(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`);
     setComplete(true);
     window.open(
       `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`,
@@ -273,33 +301,16 @@ export default function UniformQuoteWizard() {
               <em>Vuestro uniforme.</em>
             </h1>
             <p className="uq-hero-copy">
-              Camisas, polos y camisetas personalizadas para empresas, equipos,
-              asociaciones y grupos de viaje de todas las Islas Canarias.
+              Sudaderas y camisetas personalizadas para empresas, equipos, asociaciones y
+              grupos de viaje de todas las Islas Canarias.
             </p>
           </div>
 
-          <div className="uq-product">
-            <div className="uq-product-halo" />
-            <img src={PRODUCT_IMAGE} alt="Polo personalizado de ImprimeArte" />
-            <span className="uq-product-tag uq-product-tag--one">Tu logo</span>
-            <span className="uq-product-tag uq-product-tag--two">Tu equipo</span>
-            <span className="uq-product-tag uq-product-tag--three">Tu estilo</span>
-          </div>
-
-          <div className="uq-trust" aria-label="Ventajas de ImprimeArte">
-            <span>
-              <b>+1.200</b> pedidos
-            </span>
-            <span>
-              <b>
-                4,9 <Star size={14} fill="currentColor" />
-              </b>{' '}
-              en Google
-            </span>
-            <span>
-              <b>8 islas</b> con envío
-            </span>
-          </div>
+          <img
+            className="ia-group-image"
+            src="/tienda/grupos.webp"
+            alt="Ejemplo de camisetas para un equipo"
+          />
         </aside>
 
         <section className="uq-form-panel" aria-live="polite">
@@ -321,15 +332,10 @@ export default function UniformQuoteWizard() {
               <span className="uq-eyebrow">Todo listo</span>
               <h2>Tu solicitud se ha preparado en WhatsApp.</h2>
               <p>
-                Solo tienes que pulsar “Enviar” en la conversación. Te responderemos con
-                los siguientes pasos para preparar el presupuesto.
+                Solo tienes que pulsar “Enviar” en la conversación. Te responderemos con los
+                siguientes pasos para preparar el presupuesto.
               </p>
-              <a
-                className="uq-primary"
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
-                target="_blank"
-                rel="noreferrer"
-              >
+              <a className="uq-primary" href={whatsappLink} target="_blank" rel="noreferrer">
                 Abrir WhatsApp
               </a>
               <button className="uq-text-button" type="button" onClick={reset}>
@@ -338,13 +344,13 @@ export default function UniformQuoteWizard() {
             </div>
           ) : step < 5 ? (
             <div className="uq-question" key={step}>
-              <span className="uq-eyebrow">{questions[step].eyebrow}</span>
-              <h2>{questions[step].title}</h2>
-              <p>{questions[step].helper}</p>
+              <span className="uq-eyebrow">{questions[step]!.eyebrow}</span>
+              <h2>{questions[step]!.title}</h2>
+              <p>{questions[step]!.helper}</p>
               <ChoiceGrid
-                choices={questions[step].choices}
-                selected={form[questions[step].field]}
-                onChoose={(value) => choose(questions[step].field, value)}
+                choices={questions[step]!.choices}
+                selected={form[questions[step]!.field]}
+                onChoose={(value) => choose(questions[step]!.field, value)}
                 compact={step === 2}
               />
               {step > 0 && (
@@ -405,8 +411,7 @@ export default function UniformQuoteWizard() {
                   onChange={(event) => setForm({ ...form, consent: event.target.checked })}
                 />
                 <span>
-                  Acepto que ImprimeArte use estos datos para responder a mi solicitud,
-                  según su{' '}
+                  Acepto que ImprimeArte use estos datos para responder a mi solicitud, según su{' '}
                   <a href="/politica-privacidad" target="_blank" rel="noreferrer">
                     política de privacidad
                   </a>
@@ -428,7 +433,7 @@ export default function UniformQuoteWizard() {
             <span>
               <ShieldCheck size={14} /> Tus datos están protegidos
             </span>
-            <span>Respuesta habitual en menos de 1 hora</span>
+            <span>Atención por WhatsApp</span>
           </div>
         </section>
       </section>

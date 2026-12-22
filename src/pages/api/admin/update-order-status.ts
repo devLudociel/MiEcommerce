@@ -1,3 +1,5 @@
+import {workshopCollection} from '../../../lib/production/trial';
+import { workflow } from '../../../lib/production/flow';
 import type { APIRoute } from 'astro';
 import { getAdminDb } from '../../../lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -28,13 +30,10 @@ export const POST: APIRoute = async ({ request }) => {
 
     // FIX: Changed && to || (same pattern as CRIT-002)
     if (!authResult.success || !authResult.isAdmin) {
-      return new Response(
-        JSON.stringify({ error: 'Forbidden: Admin access required' }),
-        {
-          status: authResult.success ? 403 : 401,
-          headers: { 'Content-Type': 'application/json' },
-        }
-      );
+      return new Response(JSON.stringify({ error: 'Forbidden: Admin access required' }), {
+        status: authResult.success ? 403 : 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     // SECURITY FIX HIGH-005: Validate input with Zod
@@ -56,7 +55,7 @@ export const POST: APIRoute = async ({ request }) => {
     const db = getAdminDb();
 
     // Verify order exists before updating
-    const orderRef = db.collection('orders').doc(id);
+    const orderRef = db.collection(workshopCollection(id)).doc(id);
     const orderSnap = await orderRef.get();
 
     if (!orderSnap.exists) {
@@ -66,10 +65,20 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    await orderRef.update({
-      status,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+    const flow = workflow(orderSnap.data() || {});
+    if ((status === 'delivered' && !flow.canDeliver) || status === 'shipped') {
+      return new Response(
+        JSON.stringify({ error: 'Comprueba la salida en la ficha del pedido.' }),
+        { status: 409 }
+      );
+    }
+    await orderRef.update(
+      {
+        status,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { lastUpdateTime: orderSnap.updateTime! }
+    );
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,

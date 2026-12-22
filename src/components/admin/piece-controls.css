@@ -1,0 +1,77 @@
+.pc,
+.pc-wa {
+  min-width: 0;
+  margin: 12px 0;
+  font-size: 14px;
+  text-align: left;
+}
+.pc label {
+  font-weight: 700;
+  display: block;
+}
+.pc select,
+.pc-wa textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #d5cedc;
+  border-radius: 12px;
+  padding: 10px;
+  font: inherit;
+  font-weight: 500;
+  background: white;
+  color: #21172e;
+  margin-top: 6px;
+  max-width: 100%;
+}
+.pc small,
+.pc-wa small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 6px 0;
+  color: #575164;
+  letter-spacing: normal;
+}
+.pc-wa {
+  background: #edf8f3;
+  border-radius: 16px;
+  padding: 14px;
+}
+.pc-wa strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #106448;
+  flex-wrap: wrap;
+}
+.pc-wa > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.pc-wa > div button,
+.pc-wa a,
+.wb .pc-wa > div button {
+  font-size: 13px;
+  border: 1px solid #bbdfd0;
+  font-weight: 650;
+  padding: 9px 12px;
+  border-radius: 20px;
+  background: white;
+  color: #07503a;
+  cursor: pointer;
+  width: auto;
+}
+.pc-wa a,
+.pc-wa > div button[aria-pressed='true'],
+.wb .pc-wa > div button[aria-pressed='true'] {
+  background: #086047;
+  color: white;
+  display: inline-block;
+  margin: 6px 0;
+}
+.pc-wa > div button[aria-pressed='true'],
+.wb .pc-wa > div button[aria-pressed='true'] {
+  margin: 0;
+}

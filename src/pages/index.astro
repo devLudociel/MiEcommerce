@@ -1,13 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import HeroCarousel from '../components/sections/HeroCarousel.tsx';
-import CategoriesShowcase from '../components/sections/CategoriesShowcase.tsx';
-import BestSellersWithProvider from '../components/sections/BestSellersWithProvider.tsx';
-import ProductGrid from '../components/sections/ProductGrid.tsx';
-import ReadyToBuyHomeWithProvider from '../components/sections/ReadyToBuyHomeWithProvider.tsx';
-import DigitalProductsHomeWithProvider from '../components/sections/DigitalProductsHomeWithProvider.tsx';
-import CustomerReviews from '../components/sections/CustomerReviews.tsx';
-import ContactWhatsApp from '../components/sections/ContactWhatsApp.tsx';
+import Workshop from '../components/sections/Workshop';
 import FooterComponent from '../components/sections/Footer.tsx';
 
 Astro.response.headers.set(
@@ -16,9 +9,9 @@ Astro.response.headers.set(
 );
 
 // SEO Optimizado
-const title = 'ImprimeArte - Regalos Personalizados en La Palma | Estampado, Bordado, 3D';
-const description = 'Tienda de regalos personalizados en Los Llanos de Aridane: tazas, camisetas, estampado textil DTF, bordado, impresión 3D, corte láser y sublimación. Calidad premium, precios desde €2. ¡Envío a toda Canarias!';
-const ogImage = '/logoFac.png';
+const title = 'ImprimeArte - Regalos Personalizados en La Palma | MINIYO, textiles y tazas';
+const description = 'Tienda de regalos personalizados en Los Llanos de Aridane: camisetas DTF, gorras con relieve, sudaderas, talegas, tazas y figuras personalizadas. Figuras MINIYO de resina desde 44,90 €. ¡Envío a toda Canarias!';
+const ogImage = '/tienda/figura.webp';
 
 const schema = {
   "@context": "https://schema.org",
@@ -27,8 +20,8 @@ const schema = {
       "@type": ["LocalBusiness", "Store"],
       "@id": "https://imprimearte.es/#business",
       "name": "ImprimeArte",
-      "description": "Tienda de regalos personalizados en Los Llanos de Aridane, La Palma: tazas, camisetas, estampado textil DTF, bordado, impresión 3D, corte láser y sublimación.",
-      "keywords": "regalos personalizados, tienda de regalos, tazas personalizadas, camisetas personalizadas, La Palma, Los Llanos de Aridane",
+      "description": "Tienda de regalos personalizados en Los Llanos de Aridane, La Palma: camisetas DTF, gorras con relieve, sudaderas, talegas, tazas y figuras personalizadas.",
+      "keywords": "regalos personalizados, tienda de regalos, gorras personalizadas, camisetas personalizadas, La Palma, Los Llanos de Aridane",
       "url": "https://imprimearte.es",
       "telephone": "+34 645 341 452",
       "email": "info@imprimearte.es",
@@ -51,45 +44,23 @@ const schema = {
         "longitude": -17.917
       },
       "hasMap": "https://www.google.com/maps/search/?api=1&query=Imprime+Arte+Los+Llanos+de+Aridane+La+Palma",
-      "openingHoursSpecification": [
-        {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-          "opens": "09:00",
-          "closes": "20:00"
-        },
-        {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": "Saturday",
-          "opens": "10:00",
-          "closes": "14:00"
-        }
-      ],
       "areaServed": [
         { "@type": "Place", "name": "La Palma" },
-        { "@type": "Place", "name": "Canarias" },
-        { "@type": "Place", "name": "España" }
+        { "@type": "Place", "name": "Canarias" }
       ],
       "hasOfferCatalog": {
         "@type": "OfferCatalog",
         "name": "Regalos personalizados y servicios de personalización",
         "itemListElement": [
           { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Regalos personalizados" } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Tazas personalizadas" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Gorras con relieve" } },
           { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Camisetas personalizadas" } },
           { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Estampado textil DTF" } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Bordado personalizado" } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Impresión 3D en resina y filamento" } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Corte láser" } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Sublimación" } }
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Tazas personalizadas" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "MINIYO Attitude 08 y Pop Clásico" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Sudaderas" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Talegas personalizadas" } }
         ]
-      },
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": "4.9",
-        "bestRating": "5",
-        "worstRating": "1",
-        "ratingCount": "16"
       },
       "sameAs": [
         "https://www.instagram.com/imprimearte.es"
@@ -113,32 +84,15 @@ const schema = {
 ---
 
 <BaseLayout title={title} description={description} ogImage={ogImage} schema={schema}>
-  <!-- 1. Hero: split layout editorial con tarjetas producto -->
-  <HeroCarousel client:load />
-
-  <!-- 2. Qué hacemos: grid numerado de categorías -->
-  <CategoriesShowcase client:load />
-
-  <!-- 3. Lo más pedido esta semana -->
-  <BestSellersWithProvider client:visible />
-
-  <!-- 4. Productos físicos destacados -->
-  <ProductGrid client:visible />
-
-  <!-- 5. Diseños listos para comprar -->
-  <ReadyToBuyHomeWithProvider client:visible maxItems={6} />
-
-  <!-- 6. Productos digitales descargables -->
-  <DigitalProductsHomeWithProvider client:visible maxItems={4} />
-
-  <!-- 7. Que dicen nuestros clientes — sección oscura -->
-  <CustomerReviews client:visible />
-
-  <!-- 8. Contacto + Newsletter fusionados -->
-  <ContactWhatsApp client:visible />
-
-  <!-- 9. Footer -->
-  <footer class="bg-gray-800 text-white py-12">
-    <FooterComponent client:only="react" />
-  </footer>
+  <link slot="head" rel="preload" as="image" href="/tienda/figura.webp" />
+  <Workshop client:load />
+  <FooterComponent client:visible />
+  <script>
+    const stage = document.querySelector('.ia-stage');
+    if (stage && 'IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        document.body.classList.toggle('ia-stage-visible', Boolean(entry?.isIntersecting));
+      }).observe(stage);
+    }
+  </script>
 </BaseLayout>

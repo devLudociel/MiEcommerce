@@ -2,10 +2,12 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import RequireAdmin from '../../components/auth/RequireAdmin';
 import AdminWeekPanel from '../../components/admin/AdminWeekPanel';
+import WorkshopBoard from '../../components/admin/WorkshopBoard';
+const weekly=Astro.url.searchParams.get('vista')==='semana';
+Astro.response.headers.set('Cache-Control','private, no-store');
 ---
-
-<BaseLayout title="Mi semana">
+<BaseLayout title="Producción | ImprimeArte">
   <RequireAdmin client:only="react">
-    <AdminWeekPanel client:idle />
+    {weekly?<div><a class="block ia-wrap mt-6 font-bold" href="/admin/produccion">← Volver a producción</a><AdminWeekPanel client:load /></div>:<WorkshopBoard client:load />}
   </RequireAdmin>
 </BaseLayout>

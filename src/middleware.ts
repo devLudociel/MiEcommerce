@@ -36,7 +36,9 @@ function getBearerToken(request: Request): string | null {
   return authHeader.replace('Bearer ', '').trim();
 }
 
-async function verifyAdminToken(token: string): Promise<{ admin?: boolean; email?: string } | null> {
+async function verifyAdminToken(
+  token: string
+): Promise<{ admin?: boolean; email?: string } | null> {
   const adminAuth = getAdminAuth();
   try {
     return await adminAuth.verifySessionCookie(token, true);
@@ -81,6 +83,14 @@ function redirectRelative(pathname: string, search = ''): Response {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname, search } = context.url;
+  if (/^\/lp\/(?:dtf-personalizado|ofertas-verano)\/?$/.test(pathname))
+    return context.redirect(pathname.includes('dtf') ? '/categoria/textiles' : '/productos', 302);
+  if (
+    /^\/(?:productos\/(?:digitales|ofertas)|ofertas|listos-para-comprar|ocasiones|ocasion(?:\/.*)?|debug-product|test-3d-mug|guia-materiales)\/?$/.test(
+      pathname
+    )
+  )
+    return context.redirect('/productos', 302);
   const nonce = randomBytes(16).toString('base64');
   context.locals.cspNonce = nonce;
   const securityHeaders = getSecurityHeaders(nonce);

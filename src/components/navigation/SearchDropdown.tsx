@@ -1,3 +1,4 @@
+import { getFeaturedProduct, displayPrice } from '../../lib/featuredProducts';
 import React, { useRef, useEffect } from 'react';
 import Icon from '../ui/Icon';
 import { useSearch } from '../../components/hooks/useSearch';
@@ -60,7 +61,7 @@ const SearchDropdown: React.FC<SearchDropdownProps> = ({
       e.preventDefault();
       if (searchQuery.trim()) {
         // Navegar a página de resultados
-        window.location.href = `/buscar?q=${encodeURIComponent(searchQuery)}`;
+        window.location.href = `/productos?q=${encodeURIComponent(searchQuery)}`;
       }
     }
     if (e.key === 'Escape') {
@@ -79,7 +80,7 @@ const SearchDropdown: React.FC<SearchDropdownProps> = ({
 
   const handleViewAllResults = () => {
     onSearchFocus(false);
-    window.location.href = `/buscar?q=${encodeURIComponent(searchQuery)}`;
+    window.location.href = `/productos?q=${encodeURIComponent(searchQuery)}`;
   };
 
   const showDropdown = isSearchFocused && searchQuery.trim().length > 0;
@@ -91,7 +92,8 @@ const SearchDropdown: React.FC<SearchDropdownProps> = ({
         <input
           ref={inputRef}
           type="text"
-          placeholder="Buscar productos, categorías..."
+          aria-label="Buscar productos"
+          placeholder="¿Qué quieres personalizar?"
           value={searchQuery}
           onChange={handleInputChange}
           onFocus={handleInputFocus}
@@ -235,7 +237,7 @@ const SearchDropdown: React.FC<SearchDropdownProps> = ({
                   <button
                     key={result.id}
                     type="button"
-                    onMouseDown={() => handleResultClickInternal(result)}
+                    onClick={() => handleResultClickInternal(result)}
                     style={{
                       padding: '12px 16px',
                       borderBottom: '1px solid var(--color-gray-100)',
@@ -339,7 +341,11 @@ const SearchDropdown: React.FC<SearchDropdownProps> = ({
                           flexShrink: 0,
                         }}
                       >
-                        €{result.price.toFixed(2)}
+                        {result.slug === 'chuches-personalizadas'
+                          ? 'Ver formatos'
+                          : getFeaturedProduct(result.slug)?.variablePrice
+                            ? 'Ver opciones'
+                            : displayPrice(result.price)}
                       </div>
                     )}
                   </button>

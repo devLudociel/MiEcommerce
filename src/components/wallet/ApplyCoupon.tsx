@@ -96,7 +96,7 @@ export default function ApplyCoupon({
                 <span className="text-sm text-green-700">${appliedCoupon.value} de descuento</span>
               )}
               {appliedCoupon.type === 'free_shipping' && (
-                <span className="text-sm text-green-700">Envío gratis</span>
+                <span className="text-sm text-green-700">Envío gratis con Correos</span>
               )}
             </div>
             <p className="text-sm text-green-600 mt-1">{appliedCoupon.description}</p>

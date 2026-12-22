@@ -1,3 +1,13 @@
+import { isTrial } from '../../lib/production/trial';
+import ApprovedImage from './ApprovedImage';
+import ShippingTools from './ShippingTools';
+import { PieceControls, Messages } from './PieceControls';
+import { currentStage, type Stage } from '../../lib/production/stages';
+import OrderJourney from './OrderJourney';
+import { workflow } from '../../lib/production/flow';
+import { figurePath, photoFilename, changeOrderStatus } from '../../lib/adminOrderActions';
+import { getDownloadURL, ref } from 'firebase/storage';
+import { storage } from '../../lib/firebase';
 import { useEffect, useState } from 'react';
 import Icon from '../ui/Icon';
 import type { OrderData } from '../../lib/firebase';
@@ -18,6 +28,7 @@ interface ImageTransform {
 }
 
 interface CustomizationField {
+  priceModifier?: number;
   fieldId?: string;
   fieldLabel: string;
   value?: string | number;
@@ -35,6 +46,12 @@ interface ItemCustomization {
 }
 
 interface OrderItem {
+  productSlug?: string;
+  productionStage?: string;
+  approvedAt?: string | null;
+  approvedImage?: string | null;
+  [key: string]: unknown;
+  uploadedFiles?: string[];
   name: string;
   image?: string;
   variantName?: string;
@@ -67,11 +84,32 @@ function ConfiguratorDetails({ customization }: { customization: ItemCustomizati
     lines.push({ label: 'Notas de diseño', value: customization.designNotes });
   }
 
+  const [photo, setPhoto] = useState('');
+  const path = customization.uploadedImagePath;
+  useEffect(() => {
+    let current = true;
+    setPhoto('');
+    if (figurePath(path)) {
+      getDownloadURL(ref(storage, path))
+        .then((url) => {
+          if (current) setPhoto(url);
+        })
+        .catch(() => {
+          if (current) setPhoto('error');
+        });
+    }
+    return () => {
+      current = false;
+    };
+  }, [path]);
   const designMode = customization.designMode;
   const uploadedImage =
-    typeof customization.uploadedImage === 'string' && /^https?:\/\//.test(customization.uploadedImage)
+    typeof customization.uploadedImage === 'string' &&
+    /^https?:\/\//.test(customization.uploadedImage)
       ? customization.uploadedImage
-      : null;
+      : photo === 'error'
+        ? null
+        : photo;
 
   if (lines.length === 0 && !designMode) return null;
 
@@ -88,6 +126,7 @@ function ConfiguratorDetails({ customization }: { customization: ItemCustomizati
           🎨 Servicio de diseño contratado
         </div>
       )}
+      {photo === 'error' && <p>No se pudo abrir la foto del pedido.</p>}
       {designMode === 'ready' && uploadedImage && (
         <p className="text-sm">
           <span className="font-semibold text-gray-700">Diseño del cliente:</span>{' '}
@@ -129,11 +168,18 @@ function extractStoragePath(url: string): string | null {
   }
   const parts = url.split('/o/');
   if (parts.length < 2) return null;
-  return decodeURIComponent(parts[1].split('?')[0]);
+  return decodeURIComponent(parts[1]!.split('?')[0]!);
 }
 
 export default function AdminOrderDetail() {
-  const [order, setOrder] = useState<OrderData | null>(null);
+  const [order, setOrder] = useState<
+    | (Omit<OrderData, 'items'> & {
+        items: OrderItem[];
+        customerPhone?: string;
+        paymentInfo: OrderData['paymentInfo'] & { cardLast4?: string };
+      })
+    | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [orderId, setOrderId] = useState<string | null>(null);
   const { user, loading: authLoading } = useAuth();
@@ -268,7 +314,7 @@ export default function AdminOrderDetail() {
           setSignedUrls((prev) => ({ ...prev, ...collected }));
         }
       } catch (error) {
-        logger.warn('[AdminOrderDetail] Error fetching signed URLs', error);
+        logger.warn('[AdminOrderDetail] Error fetching signed URLs', { error: String(error) });
       }
     };
 
@@ -310,7 +356,17 @@ export default function AdminOrderDetail() {
         return;
       }
       const data = await res.json();
-      setOrder(data.order as OrderData);
+      setOrder({
+        ...data.order,
+        id,
+        items: (data.order.items ?? []).map(
+          (item: OrderItem & { productName?: string; unitPrice?: number }) => ({
+            ...item,
+            name: item.name || item.productName || 'Producto personalizado',
+            price: item.price ?? item.unitPrice ?? 0,
+          })
+        ),
+      });
     } catch (e) {
       console.error('Error cargando pedido:', e);
       showModal(
@@ -323,44 +379,44 @@ export default function AdminOrderDetail() {
     }
   }
 
-  async function handleStatusChange(newStatus: string) {
-    if (!orderId) return;
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [question, ask] = useState<{
+    title: string;
+    body: string;
+    label: string;
+    run: () => void;
+  } | null>(null);
+  async function handleStatusChange(newStatus: string, confirmed = false) {
+    if (!orderId || savingStatus) return;
     if (!user) {
-      showModal('error', 'Sesión expirada', 'Inicia sesión nuevamente para continuar.');
+      showModal('error', 'Sesión expirada', 'Vuelve a iniciar sesión.');
       return;
     }
+    if (!confirmed)
+      return ask({
+        title: 'Cambiar estado del pedido',
+        label: 'Confirmar cambio',
+        body:
+          'Nuevo estado · ' +
+          statusLabels[newStatus] +
+          (isTrial(orderId)
+            ? '. Simulación sin avisos.'
+            : '. Se intentará avisar al cliente por correo.'),
+        run: () => void handleStatusChange(newStatus, true),
+      });
+    setSavingStatus(true);
     try {
-      const token = await user.getIdToken();
-      await fetch('/api/admin/update-order-status', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ id: orderId, status: newStatus }),
-      });
-      // Notificar por email (no bloqueante)
-      fetch('/api/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, type: 'status-update', newStatus }),
-      }).catch((emailError) => {
-        // Non-blocking: log error but don't affect main flow
-        console.warn('[AdminOrderDetail] Email notification failed:', emailError);
-      });
+      const message = await changeOrderStatus(await user.getIdToken(), orderId, newStatus, false);
       await loadOrder(orderId);
-      showModal(
-        'success',
-        'Estado actualizado',
-        'El estado del pedido se actualizó correctamente.'
-      );
-    } catch (e) {
-      console.error('Error actualizando estado:', e);
+      showModal('info', 'Estado actualizado', message);
+    } catch {
       showModal(
         'error',
-        'Error al actualizar',
-        'No se pudo actualizar el estado del pedido. Por favor, intenta de nuevo.'
+        'No se pudo confirmar el cambio',
+        'Recarga el pedido antes de reintentar.'
       );
+    } finally {
+      setSavingStatus(false);
     }
   }
 
@@ -486,7 +542,7 @@ export default function AdminOrderDetail() {
       if (order) {
         const updatedItems = [...order.items];
         updatedItems[itemIndex] = {
-          ...updatedItems[itemIndex],
+          ...updatedItems[itemIndex]!,
           productionNotes: notes,
         };
         setOrder({ ...order, items: updatedItems });
@@ -520,76 +576,91 @@ export default function AdminOrderDetail() {
   /**
    * Actualiza el estado de producción de un item específico en Firestore
    */
-  const doUpdateProductionStatus = async (itemIndex: number, newStatus: string) => {
-    if (!orderId || !user) return;
-    const token = await user.getIdToken();
-    const response = await fetch('/api/admin/update-item-status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId, itemIndex, status: newStatus }),
-    });
-    if (!response.ok) throw new Error('Failed to update status');
-    if (order) {
-      const updatedItems = [...order.items];
-      updatedItems[itemIndex] = { ...updatedItems[itemIndex], productionStatus: newStatus as any };
-      setOrder({ ...order, items: updatedItems });
-    }
-  };
-
-  /**
-   * Actualiza el estado de producción de un item.
-   * Si el nuevo estado es "shipped", abre el diálogo de seguimiento primero.
-   */
-  const handleUpdateProductionStatus = async (itemIndex: number, newStatus: string) => {
-    if (!orderId || !user) return;
-    if (newStatus === 'shipped') {
-      // Open tracking dialog — status update happens after confirm
-      setTrackingDialog({ open: true, itemIndex, trackingNumber: '', carrier: 'Correos', trackingUrl: '' });
-      return;
-    }
+  const changeStage = async (itemIndex: number, stage: Stage, confirmed = false) => {
+    const item = order?.items[itemIndex];
+    if (!user || !orderId || !item || savingStatus || !order) return;
+    if (
+      !confirmed &&
+      (stage === 'approved' ||
+        (item.approvedAt && ['pending', 'design', 'waiting'].includes(stage)))
+    )
+      return ask({
+        title: item.name + ' · ' + (itemIndex + 1) + ' de ' + order.items.length,
+        body:
+          stage === 'approved'
+            ? isTrial(orderId)
+              ? 'Simula la aprobación por WhatsApp solo para esta figura.'
+              : '¿El cliente ha aprobado por WhatsApp el diseño de este artículo?'
+            : 'Volver a diseño quitará la aprobación y la referencia a la imagen definitiva.',
+        label: stage === 'approved' ? 'Confirmar aprobación' : 'Volver a diseño',
+        run: () => void changeStage(itemIndex, stage, true),
+      });
+    setSavingStatus(true);
     try {
-      await doUpdateProductionStatus(itemIndex, newStatus);
-      notify.success('Estado de producción actualizado');
-      logger.info('[AdminOrderDetail] Production status updated', { itemIndex, newStatus });
-    } catch (error) {
-      logger.error('[AdminOrderDetail] Error updating production status', error);
-      notify.error('No se pudo actualizar el estado. Intenta nuevamente.');
+      const res = await fetch('/api/admin/update-item-status', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + (await user.getIdToken()),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ orderId, itemIndex, stage, previous: currentStage(item) }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw Error();
+      setOrder(
+        (old) =>
+          old && {
+            ...old,
+            items: old.items.map((row, i) => (i === itemIndex ? { ...row, ...data.patch } : row)),
+          }
+      );
+      notify.success('Etapa guardada');
+    } catch {
+      notify.error('No se pudo confirmar la etapa. Actualiza la ficha.');
+    } finally {
+      setSavingStatus(false);
     }
   };
-
-  /**
-   * Confirma el envío: actualiza estado + guarda tracking + notifica al cliente
-   */
   const handleConfirmShipped = async () => {
-    const { itemIndex, trackingNumber, carrier, trackingUrl } = trackingDialog;
-    if (itemIndex === null || !orderId || !user) return;
-    setTrackingDialog((d) => ({ ...d, open: false }));
-
+    if (!orderId || !user || savingStatus) return;
+    const { trackingNumber, carrier, trackingUrl } = trackingDialog;
+    setSavingStatus(true);
     try {
-      // 1. Update item production status to shipped
-      await doUpdateProductionStatus(itemIndex, 'shipped');
-
-      // 2. If tracking info provided, save it + notify customer
-      if (trackingNumber.trim()) {
-        const token = await user.getIdToken();
-        await fetch('/api/update-order-tracking', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            orderId,
-            trackingNumber: trackingNumber.trim(),
-            carrier: carrier.trim(),
-            ...(trackingUrl.trim() ? { trackingUrl: trackingUrl.trim() } : {}),
-          }),
-        });
-        notify.success('Pedido marcado como enviado · Email de seguimiento enviado al cliente');
-      } else {
-        notify.success('Pedido marcado como enviado');
-      }
-      logger.info('[AdminOrderDetail] Item shipped with tracking', { itemIndex, trackingNumber, carrier });
-    } catch (error) {
-      logger.error('[AdminOrderDetail] Error confirming shipped', error);
-      notify.error('Error al marcar como enviado. Intenta nuevamente.');
+      const response = await fetch('/api/update-order-tracking', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + (await user.getIdToken()),
+        },
+        body: JSON.stringify({
+          orderId,
+          dispatch: true,
+          carrier,
+          trackingNumber: trackingNumber.trim() || undefined,
+          trackingUrl: trackingUrl.trim() || undefined,
+        }),
+      });
+      const receipt = await response.json();
+      if (!response.ok || !receipt.success) throw Error();
+      setTrackingDialog((d) => ({ ...d, open: false }));
+      await loadOrder(orderId);
+      showModal(
+        'info',
+        'Pedido enviado',
+        isTrial(orderId)
+          ? 'Salida simulada. No se envió ningún aviso.'
+          : !trackingNumber.trim()
+            ? 'Salida registrada sin seguimiento ni aviso automático.'
+            : receipt.notified
+              ? 'El servicio de correo aceptó el seguimiento.'
+              : 'Seguimiento guardado. Comprueba el aviso al cliente antes de reenviarlo.'
+      );
+    } catch {
+      notify.error(
+        'No se pudo confirmar la salida. Comprueba el seguimiento y recarga el pedido antes de reintentar.'
+      );
+    } finally {
+      setSavingStatus(false);
     }
   };
 
@@ -612,7 +683,15 @@ export default function AdminOrderDetail() {
 
       for (const item of order.items || []) {
         itemIndex++;
-        if (item.customization?.values) {
+        const path = item.customization?.uploadedImagePath;
+        if (figurePath(path)) {
+          const url = await getDownloadURL(ref(storage, path));
+          imageData.push({
+            url,
+            name: photoFilename(itemIndex, item.customization?.option_nombre_caja, path),
+          });
+        }
+        if (Array.isArray(item.customization?.values)) {
           let fieldIndex = 0;
           for (const field of item.customization.values) {
             const resolvedUrl = resolveFieldUrl(field as CustomizationField);
@@ -724,7 +803,17 @@ export default function AdminOrderDetail() {
 
   if (!order) return null;
 
-  const orderDate = order.createdAt?.toDate ? order.createdAt.toDate() : new Date();
+  const asDate = (date: unknown) => {
+    const value = date as { toDate?: () => Date; seconds?: number; _seconds?: number } | null;
+    if (value?.toDate) return value.toDate();
+    const seconds = value?.seconds ?? value?._seconds;
+    const parsed =
+      typeof seconds === 'number'
+        ? new Date(seconds * 1000)
+        : new Date(typeof date === 'string' ? date : NaN);
+    return Number.isFinite(parsed.getTime()) ? parsed : null;
+  };
+  const orderDate = asDate(order.createdAt);
 
   return (
     <>
@@ -737,6 +826,18 @@ export default function AdminOrderDetail() {
         {modal.message}
       </AccessibleModal>
 
+      {question && (
+        <AccessibleModal
+          isOpen
+          title={question.title}
+          onClose={() => ask(null)}
+          onConfirm={question.run}
+          confirmText={question.label}
+          cancelText="Cancelar"
+        >
+          {question.body}
+        </AccessibleModal>
+      )}
       {/* Tracking dialog — shown when marking an item as shipped */}
       {trackingDialog.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
@@ -745,7 +846,15 @@ export default function AdminOrderDetail() {
               📦 Marcar como Enviado
             </h2>
             <p className="text-sm text-gray-500 mb-5">
-              Introduce el número de seguimiento para notificar automáticamente al cliente por email y WhatsApp.
+              {isTrial(order.id) ? (
+                'Salida de prueba sin avisos. Puedes utilizar un seguimiento ficticio.'
+              ) : (
+                <>
+                  Se registrará la salida del pedido completo. Antes de escribir por WhatsApp,
+                  comprueba los avisos automáticos de envío. Con número de seguimiento intentaremos
+                  avisar al cliente. Sin número se guardará sin aviso.
+                </>
+              )}
             </p>
 
             <div className="space-y-4">
@@ -758,8 +867,20 @@ export default function AdminOrderDetail() {
                   onChange={(e) => setTrackingDialog((d) => ({ ...d, carrier: e.target.value }))}
                   className="w-full px-3 py-2.5 border-2 border-gray-300 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm"
                 >
-                  {['Correos', 'Correos Express', 'Seur', 'MRW', 'GLS', 'DHL', 'UPS', 'Nacex', 'Otro'].map((c) => (
-                    <option key={c} value={c}>{c}</option>
+                  {[
+                    'Correos',
+                    'Correos Express',
+                    'Seur',
+                    'MRW',
+                    'GLS',
+                    'DHL',
+                    'UPS',
+                    'Nacex',
+                    'Otro',
+                  ].map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -772,7 +893,9 @@ export default function AdminOrderDetail() {
                   type="text"
                   placeholder="Ej: ES123456789ES"
                   value={trackingDialog.trackingNumber}
-                  onChange={(e) => setTrackingDialog((d) => ({ ...d, trackingNumber: e.target.value }))}
+                  onChange={(e) =>
+                    setTrackingDialog((d) => ({ ...d, trackingNumber: e.target.value }))
+                  }
                   className="w-full px-3 py-2.5 border-2 border-gray-300 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm font-mono"
                 />
               </div>
@@ -785,12 +908,14 @@ export default function AdminOrderDetail() {
                   type="url"
                   placeholder="https://..."
                   value={trackingDialog.trackingUrl}
-                  onChange={(e) => setTrackingDialog((d) => ({ ...d, trackingUrl: e.target.value }))}
+                  onChange={(e) =>
+                    setTrackingDialog((d) => ({ ...d, trackingUrl: e.target.value }))
+                  }
                   className="w-full px-3 py-2.5 border-2 border-gray-300 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm"
                 />
               </div>
 
-              {trackingDialog.trackingNumber.trim() && (
+              {!isTrial(order.id) && trackingDialog.trackingNumber.trim() && (
                 <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-sm text-indigo-700">
                   ✉️ Se enviará un email con el número de seguimiento al cliente
                 </div>
@@ -805,6 +930,10 @@ export default function AdminOrderDetail() {
                 Cancelar
               </button>
               <button
+                disabled={
+                  savingStatus ||
+                  (!!trackingDialog.trackingUrl.trim() && !trackingDialog.trackingNumber.trim())
+                }
                 onClick={handleConfirmShipped}
                 className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all text-sm flex items-center justify-center gap-2"
               >
@@ -830,7 +959,7 @@ export default function AdminOrderDetail() {
             </h1>
             <p className="text-gray-600">
               Realizado el{' '}
-              {orderDate.toLocaleDateString('es-ES', {
+              {orderDate?.toLocaleDateString('es-ES', {
                 day: 'numeric',
                 month: 'long',
                 year: 'numeric',
@@ -840,6 +969,60 @@ export default function AdminOrderDetail() {
             </p>
           </div>
 
+          {isTrial(order.id) && (
+            <p className="bg-amber-100 rounded-xl p-4 font-bold">
+              PRUEBA · Pack de Reyes · 149,90 € simulados. Sin cobro, factura ni avisos automáticos.
+              Los cambios se guardan en Firebase.
+            </p>
+          )}
+          <OrderJourney
+            order={order}
+            busy={savingStatus}
+            onDeliver={() => void handleStatusChange('delivered')}
+            onShip={() =>
+              setTrackingDialog({
+                open: true,
+                itemIndex: null,
+                trackingNumber: order.trackingNumber || '',
+                carrier: /mrw/i.test(order.carrier || workflow(order).method) ? 'MRW' : 'Correos',
+                trackingUrl: order.trackingUrl || '',
+              })
+            }
+          />
+          {!workflow(order).pickup && !['cancelled', 'canceled', 'refunded'].includes(order.status) && (
+            <ShippingTools key={order.id} order={order} uid={user?.uid} />
+          )}
+          {workflow(order).stage === 2 && (
+            <Messages
+              key="ready"
+              demo={isTrial(order.id)}
+              phone={order.shippingInfo?.phone || order.customerPhone}
+              messages={{
+                ready:
+                  '¡Hola! 😊 Ya tenemos listo tu pedido de ImprimeArte' +
+                  (order.items.length > 1 ? ' con los ' + order.items.length + ' artículos' : '') +
+                  '. ' +
+                  (workflow(order).pickup
+                    ? '¿Cuándo te viene bien recogerlo?'
+                    : 'Te pasaremos el seguimiento cuando salga.'),
+              }}
+            />
+          )}
+          {order.trackingNumber && order.status === 'shipped' && (
+            <Messages
+              demo={isTrial(order.id)}
+              phone={order.shippingInfo?.phone || order.customerPhone}
+              messages={{
+                tracking:
+                  '¡Hola! 😊 Tu pedido de ImprimeArte ya ha salido con ' +
+                  (order.carrier || 'el transportista') +
+                  '. El número de seguimiento es ' +
+                  order.trackingNumber +
+                  '. ' +
+                  (order.trackingUrl || ''),
+              }}
+            />
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               <div className="bg-white rounded-2xl shadow-lg p-6">
@@ -847,89 +1030,12 @@ export default function AdminOrderDetail() {
                   <Icon name="package" className="w-6 h-6" /> Productos
                 </h2>
 
-                {/* Resumen del progreso de producción */}
-                {(() => {
-                  const statusCounts = (order.items || []).reduce(
-                    (acc, item) => {
-                      const status = item.productionStatus || 'pending';
-                      acc[status] = (acc[status] || 0) + 1;
-                      return acc;
-                    },
-                    {} as Record<string, number>
-                  );
-
-                  const total = order.items?.length || 0;
-                  const shipped = statusCounts['shipped'] || 0;
-                  const ready = statusCounts['ready'] || 0;
-                  const inProduction = statusCounts['in_production'] || 0;
-                  const pending = statusCounts['pending'] || 0;
-
-                  return (
-                    <div className="mb-6 p-4 bg-gradient-to-r from-gray-50 to-gray-100 rounded-xl border border-gray-200">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-sm font-bold text-gray-700">
-                          Progreso de Producción
-                        </span>
-                        <span className="text-xs text-gray-500">{total} producto(s) total</span>
-                      </div>
-
-                      <div className="grid grid-cols-4 gap-3">
-                        <div className="text-center p-2 bg-white rounded-lg border border-gray-200">
-                          <div className="text-2xl font-black text-gray-700">{pending}</div>
-                          <div className="text-xs text-gray-500 mt-1">⏳ Pendientes</div>
-                        </div>
-                        <div className="text-center p-2 bg-white rounded-lg border border-yellow-200">
-                          <div className="text-2xl font-black text-yellow-700">{inProduction}</div>
-                          <div className="text-xs text-yellow-600 mt-1">🔧 En Producción</div>
-                        </div>
-                        <div className="text-center p-2 bg-white rounded-lg border border-green-200">
-                          <div className="text-2xl font-black text-green-700">{ready}</div>
-                          <div className="text-xs text-green-600 mt-1">✅ Listos</div>
-                        </div>
-                        <div className="text-center p-2 bg-white rounded-lg border border-blue-200">
-                          <div className="text-2xl font-black text-blue-700">{shipped}</div>
-                          <div className="text-xs text-blue-600 mt-1">📦 Enviados</div>
-                        </div>
-                      </div>
-
-                      {/* Barra de progreso */}
-                      <div className="mt-3 h-3 bg-gray-200 rounded-full overflow-hidden flex">
-                        {pending > 0 && (
-                          <div
-                            className="bg-gray-400 transition-all"
-                            style={{ width: `${(pending / total) * 100}%` }}
-                            title={`${pending} pendientes`}
-                          />
-                        )}
-                        {inProduction > 0 && (
-                          <div
-                            className="bg-yellow-400 transition-all"
-                            style={{ width: `${(inProduction / total) * 100}%` }}
-                            title={`${inProduction} en producción`}
-                          />
-                        )}
-                        {ready > 0 && (
-                          <div
-                            className="bg-green-400 transition-all"
-                            style={{ width: `${(ready / total) * 100}%` }}
-                            title={`${ready} listos`}
-                          />
-                        )}
-                        {shipped > 0 && (
-                          <div
-                            className="bg-blue-400 transition-all"
-                            style={{ width: `${(shipped / total) * 100}%` }}
-                            title={`${shipped} enviados`}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })()}
-
                 <div className="space-y-4">
                   {(order.items || []).map((item: OrderItem, index: number) => (
-                    <div key={index} className="flex gap-4 p-4 bg-gray-50 rounded-xl">
+                    <div
+                      key={index}
+                      className="flex flex-col sm:flex-row gap-4 p-4 bg-gray-50 rounded-xl"
+                    >
                       <img
                         src={safeImageSrc(item.image)}
                         alt={item.name}
@@ -937,34 +1043,38 @@ export default function AdminOrderDetail() {
                         width={96}
                         height={96}
                       />
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between gap-4 mb-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
                           <h3 className="font-bold text-gray-800 text-lg">{item.name}</h3>
-
-                          {/* Estado de producción por producto */}
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-gray-500 font-medium">Estado:</span>
-                            <select
-                              value={item.productionStatus || 'pending'}
-                              onChange={(e) => handleUpdateProductionStatus(index, e.target.value)}
-                              className={`px-3 py-1.5 rounded-lg text-xs font-bold border-2 outline-none transition-all ${
-                                item.productionStatus === 'shipped'
-                                  ? 'bg-blue-100 border-blue-300 text-blue-800'
-                                  : item.productionStatus === 'ready'
-                                    ? 'bg-green-100 border-green-300 text-green-800'
-                                    : item.productionStatus === 'in_production'
-                                      ? 'bg-yellow-100 border-yellow-300 text-yellow-800'
-                                      : 'bg-gray-100 border-gray-300 text-gray-700'
-                              }`}
-                            >
-                              <option value="pending">⏳ Pendiente</option>
-                              <option value="in_production">🔧 En Producción</option>
-                              <option value="ready">✅ Listo</option>
-                              <option value="shipped">📦 Enviado</option>
-                            </select>
-                          </div>
                         </div>
-
+                        <PieceControls
+                          piece={{
+                            ...item,
+                            name: item.name.endsWith(' · ' + item.customization?.option_nombre_caja)
+                              ? item.name
+                              : [item.name, item.customization?.option_nombre_caja]
+                                  .filter(Boolean)
+                                  .join(' · '),
+                          }}
+                          position={index + 1}
+                          demo={isTrial(order.id)}
+                          phone={order.shippingInfo?.phone || order.customerPhone}
+                          customer={order.shippingInfo?.firstName}
+                          closed={!workflow(order).active || item.productionStatus === 'shipped'}
+                          busy={savingStatus}
+                          change={(s) => void changeStage(index, s)}
+                        />
+                        {item.approvedAt && orderId && user && (
+                          <ApprovedImage
+                            key={item.approvedAt}
+                            id={orderId}
+                            line={index}
+                            approval={item.approvedAt}
+                            exists={!!item.approvedImage}
+                            closed={!workflow(order).active || item.productionStatus === 'shipped'}
+                            token={() => user.getIdToken()}
+                          />
+                        )}
                         {item.variantName && (
                           <p className="text-sm text-gray-500">Variante: {item.variantName}</p>
                         )}
@@ -1002,7 +1112,9 @@ export default function AdminOrderDetail() {
 
                                               {/* Botón de descarga */}
                                               <button
-                                                onClick={() => handleImageDownload(field, item.name)}
+                                                onClick={() =>
+                                                  handleImageDownload(field, item.name)
+                                                }
                                                 className="px-3 py-2 bg-cyan-500 text-white rounded-lg font-bold hover:bg-cyan-600 transition-all flex items-center gap-2 text-sm flex-shrink-0"
                                                 title="Descargar imagen del cliente para editar y producir"
                                               >
@@ -1014,10 +1126,18 @@ export default function AdminOrderDetail() {
                                             {/* Mostrar transformaciones si existen */}
                                             {field.imageTransform && (
                                               <div className="mt-2 text-xs text-gray-600 space-y-0.5">
-                                                <p>• X={field.imageTransform.x.toFixed(1)}%, Y={field.imageTransform.y.toFixed(1)}%</p>
-                                                <p>• Escala: {(field.imageTransform.scale * 100).toFixed(0)}%</p>
+                                                <p>
+                                                  • X={field.imageTransform.x.toFixed(1)}%, Y=
+                                                  {field.imageTransform.y.toFixed(1)}%
+                                                </p>
+                                                <p>
+                                                  • Escala:{' '}
+                                                  {(field.imageTransform.scale * 100).toFixed(0)}%
+                                                </p>
                                                 {field.imageTransform.rotation !== 0 && (
-                                                  <p>• Rotación: {field.imageTransform.rotation}°</p>
+                                                  <p>
+                                                    • Rotación: {field.imageTransform.rotation}°
+                                                  </p>
                                                 )}
                                               </div>
                                             )}
@@ -1187,21 +1307,24 @@ export default function AdminOrderDetail() {
               <div className="bg-white rounded-2xl shadow-lg p-6">
                 <h2 className="text-xl font-black text-gray-800 mb-4">Estado del Pedido</h2>
                 <select
+                  disabled={savingStatus}
                   value={order.status}
                   onChange={(e) => handleStatusChange(e.target.value)}
                   className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl font-bold text-lg focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200 outline-none"
                 >
                   {Object.entries(statusLabels).map(([status, label]) => (
-                    <option key={status} value={status}>
+                    <option
+                      disabled={['paid', 'shipped', 'delivered'].includes(status)}
+                      key={status}
+                      value={status}
+                    >
                       {label}
                     </option>
                   ))}
                 </select>
                 <p className="text-sm text-gray-500 mt-2">
                   Última actualización:{' '}
-                  {order.updatedAt?.toDate
-                    ? order.updatedAt.toDate().toLocaleString('es-ES')
-                    : 'No disponible'}
+                  {asDate(order.updatedAt)?.toLocaleString('es-ES') ?? 'No disponible'}
                 </p>
               </div>
 
@@ -1227,7 +1350,11 @@ export default function AdminOrderDetail() {
                   <span
                     className={`inline-block mt-1 px-3 py-1 rounded-full text-sm font-bold ${order.paymentStatus === 'paid' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}
                   >
-                    {order.paymentStatus === 'paid' ? 'Pagado' : 'Pendiente'}
+                    {isTrial(order.id)
+                      ? 'Simulado'
+                      : order.paymentStatus === 'paid'
+                        ? 'Pagado'
+                        : 'Pendiente'}
                   </span>
                 </div>
               </div>
@@ -1238,8 +1365,12 @@ export default function AdminOrderDetail() {
                   {/* Descarga masiva de imágenes - destacado */}
                   {(() => {
                     const imageCount = (order.items || []).reduce((count, item) => {
-                      if (item.customization?.values) {
-                        return count + item.customization.values.filter((f) => f.imageUrl || f.imagePath).length;
+                      if (figurePath(item.customization?.uploadedImagePath)) count++;
+                      if (Array.isArray(item.customization?.values)) {
+                        return (
+                          count +
+                          item.customization.values.filter((f) => f.imageUrl || f.imagePath).length
+                        );
                       }
                       return count;
                     }, 0);
@@ -1262,12 +1393,14 @@ export default function AdminOrderDetail() {
                   >
                     <Icon name="printer" className="w-5 h-5" /> Imprimir Pedido
                   </button>
-                  <button
-                    onClick={handleInvoiceDownload}
-                    className="w-full px-4 py-3 bg-purple-500 text-white rounded-xl font-bold hover:bg-purple-600 transition-all text-center flex items-center justify-center gap-2"
-                  >
-                    <Icon name="file-text" className="w-5 h-5" /> Descargar Factura PDF
-                  </button>
+                  {!isTrial(order.id) && (
+                    <button
+                      onClick={handleInvoiceDownload}
+                      className="w-full px-4 py-3 bg-purple-500 text-white rounded-xl font-bold hover:bg-purple-600 transition-all text-center flex items-center justify-center gap-2"
+                    >
+                      <Icon name="file-text" className="w-5 h-5" /> Descargar Factura PDF
+                    </button>
+                  )}
                   <a
                     href={`mailto:${order.shippingInfo?.email || ''}?subject=Actualización de tu pedido ${order.id}`}
                     className="block w-full px-4 py-3 bg-cyan-500 text-white rounded-xl font-bold hover:bg-cyan-600 transition-all text-center flex items-center justify-center gap-2"

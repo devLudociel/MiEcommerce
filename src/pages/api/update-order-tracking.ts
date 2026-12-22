@@ -1,3 +1,5 @@
+import { workshopCollection, isTrial } from '../../lib/production/trial';
+import { workflow } from '../../lib/production/flow';
 // src/pages/api/update-order-tracking.ts
 import type { APIRoute } from 'astro';
 import { getAdminDb } from '../../lib/firebase-admin';
@@ -17,9 +19,15 @@ const logger = {
 
 const updateOrderTrackingSchema = z.object({
   orderId: z.string().min(1).max(255),
+  dispatch: z.boolean().optional(),
   trackingNumber: z.string().min(1).max(100).optional(),
   carrier: z.string().min(1).max(100).optional(),
-  trackingUrl: z.string().url().max(500).optional(),
+  trackingUrl: z
+    .string()
+    .url()
+    .max(500)
+    .regex(/^https?:\/\//i)
+    .optional(),
   estimatedDelivery: z.string().datetime().optional(), // ISO date string
   notes: z.string().max(1000).optional(),
 });
@@ -43,7 +51,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   // SECURITY: Admin authentication check
   const authResult = await verifyAdminAuth(request);
-  if (!authResult.success) {
+  if (!authResult.success || !authResult.isAdmin) {
     logger.warn('[update-order-tracking] Admin auth failed:', authResult.error);
     return new Response(JSON.stringify({ error: authResult.error }), {
       status: authResult.isAuthenticated ? 403 : 401,
@@ -74,7 +82,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     // Get order from Firestore
     const db = getAdminDb();
-    const orderRef = db.collection('orders').doc(orderId);
+    const orderRef = db.collection(workshopCollection(orderId)).doc(orderId);
     const orderSnap = await orderRef.get();
 
     if (!orderSnap.exists) {
@@ -99,58 +107,81 @@ export const POST: APIRoute = async ({ request }) => {
     if (notes !== undefined) updateData.trackingNotes = notes;
 
     // Update order tracking
-    await orderRef.update(updateData);
+    if (validationResult.data.dispatch) {
+      const current = orderSnap.data()!;
+      if (!workflow(current).canShip || !carrier || (!trackingNumber && trackingUrl)) {
+        return new Response(
+          JSON.stringify({
+            error: 'Revisa el pago, los artículos y el seguimiento antes de enviar.',
+          }),
+          { status: 409 }
+        );
+      }
+      updateData.status = 'shipped';
+      updateData.shippedAt = FieldValue.serverTimestamp();
+      updateData.items = current.items.map((item: Record<string, unknown>) => ({
+        ...item,
+        productionStatus: 'shipped',
+      }));
+      updateData.trackingNumber = trackingNumber || '';
+      updateData.trackingUrl = trackingUrl || '';
+    }
+    await orderRef.update(updateData, { lastUpdateTime: orderSnap.updateTime! });
+    let notified = false;
 
     logger.info('[update-order-tracking] Order tracking updated successfully', { orderId });
 
     // Trigger n8n: WhatsApp shipping notification
     const n8nWebhookUrl = import.meta.env.N8N_ORDER_NOTIFICATION_WEBHOOK_URL as string | undefined;
-    if (n8nWebhookUrl && trackingNumber && carrier) {
+    if (!isTrial(orderId) && n8nWebhookUrl && trackingNumber && carrier) {
       const orderData = orderSnap.data() || {};
       const shippingInfo = orderData.shippingInfo as Record<string, string> | undefined;
       // Resolve phone: try top-level customerPhone, then shippingInfo.phone
       const customerPhone =
-        (orderData.customerPhone as string | undefined) ||
-        shippingInfo?.phone ||
-        '';
+        (orderData.customerPhone as string | undefined) || shippingInfo?.phone || '';
       const customerName =
         (orderData.customerName as string | undefined) ||
         [shippingInfo?.firstName, shippingInfo?.lastName].filter(Boolean).join(' ') ||
         '';
-      await triggerN8nWebhook(n8nWebhookUrl, {
-        event: 'order.status.shipped',
-        orderId,
-        trackingNumber,
-        carrier,
-        trackingUrl,
-        customerPhone,
-        customerName,
-        customerEmail: (orderData.customerEmail as string | undefined) || shippingInfo?.email || '',
-      });
+      try {
+        await triggerN8nWebhook(n8nWebhookUrl, {
+          event: 'order.status.shipped',
+          orderId,
+          trackingNumber,
+          carrier,
+          trackingUrl,
+          customerPhone,
+          customerName,
+          customerEmail:
+            (orderData.customerEmail as string | undefined) || shippingInfo?.email || '',
+        });
+      } catch {
+        logger.warn('Aviso de envío pendiente de verificar');
+      }
     }
 
     // Optionally send tracking update email to customer
-    if (trackingNumber && carrier) {
+    if (!isTrial(orderId) && trackingNumber && carrier) {
       try {
-        const orderData = orderSnap.data();
-        // SECURITY FIX: Use internal API secret for server-to-server call
-        const internalSecret = import.meta.env.INTERNAL_API_SECRET || '';
-        await fetch(new URL('/api/send-email', request.url).toString(), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(internalSecret && { 'X-Internal-Secret': internalSecret }),
-          },
-          body: JSON.stringify({
-            orderId,
-            type: 'tracking-update',
-            trackingNumber,
-            carrier,
-            trackingUrl,
-            customerEmail: orderData?.customerEmail,
-          }),
-        });
-        logger.info('[update-order-tracking] Tracking email sent');
+        const { handleEmailRequest } = await import('./send-email');
+        const headers = new Headers(request.headers);
+        headers.delete('content-length');
+        headers.delete('x-internal-secret');
+        const mail = await handleEmailRequest(
+          new Request(new URL('/api/send-email', request.url), {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              orderId,
+              type: 'tracking-update',
+              trackingNumber,
+              carrier,
+              trackingUrl,
+            }),
+          })
+        );
+        const receipt = mail.ok && (await mail.json());
+        notified = !!receipt?.emailId;
       } catch (emailError) {
         logger.error(
           '[update-order-tracking] Error sending tracking email (non-critical):',
@@ -162,6 +193,7 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(
       JSON.stringify({
         success: true,
+        notified,
         message: 'Información de tracking actualizada correctamente',
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -172,7 +204,11 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(
       JSON.stringify({
         error: 'Error actualizando tracking del pedido',
-        details: import.meta.env.DEV ? (error instanceof Error ? error.message : undefined) : undefined,
+        details: import.meta.env.DEV
+          ? error instanceof Error
+            ? error.message
+            : undefined
+          : undefined,
       }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );

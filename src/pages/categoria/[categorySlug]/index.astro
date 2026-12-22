@@ -1,10 +1,47 @@
 ---
-import Layout from '../../../layouts/BaseLayout.astro';
-import CategoryPageOptimized from '../../../components/pages/CategoryPageOptimized';
-
-const { categorySlug } = Astro.params;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { collections } from '../../../lib/collections';
+import { askWorkshop } from '../../../lib/featuredProducts';
+import { CategoryProducts } from '../../../components/products/ProductsWithFilters';
+import Footer from '../../../components/sections/Footer';
+import FigureGallery from '../../../components/sections/FigureGallery';
+import '../../../components/sections/collections.css';
+export const prerender=false;
+const c=collections.find(item=>item.slug===Astro.params.categorySlug);
+if(!c) return Astro.redirect('/productos',302);
+const single=c.products.length===1;
+const team=c.slug==='textiles';
 ---
-
-<Layout title={`Categoría - ${categorySlug}`}>
-  <CategoryPageOptimized client:load categorySlug={categorySlug} />
-</Layout>
+<BaseLayout title={c.name+' en La Palma | ImprimeArte'} description={c.intro} ogImage={c.photo}>
+  <div class="ia-wrap ia-collection">
+    <nav aria-label="Ruta de navegación" class="ia-trail">
+      <a href="/">Inicio</a> › <a href="/productos">Catálogo</a> › <span aria-current="page">{c.name}</span>
+    </nav>
+    <section class="ia-story" style={{backgroundColor:c.color}}>
+      <div>
+        <strong>{c.name}</strong>
+        <h1>{c.title}</h1>
+        <p>{c.intro}</p>
+        <a class="ia-cta" href={single?'/producto/'+c.products[0]:'#piezas'}>{c.action}<span aria-hidden="true">{single?'→':'↓'}</span></a>
+      </div>
+      <figure>
+        <img src={c.photo} alt={c.alt} width="620" height="620" fetchpriority="high"/>
+        <img src={c.inset} alt="" width="210" height="210"/>
+      </figure>
+    </section>
+    {c.slug!=='impresion-3d' && <p class="ia-example">Imágenes de ejemplo con IA</p>}
+  </div>
+  {!single && <section id="piezas" class="ia-catalog ia-pieces">
+    <h2>{c.slug==='corte-grabado'?'Elige tu pieza':team?'¿Qué quieres estampar?':'Elige tu modelo'}</h2>
+    <CategoryProducts slug={c.slug} client:load/>
+  </section>}
+  {c.slug==='figuras' && <div class="ia-home"><FigureGallery client:visible/></div>}
+  <aside class="ia-wrap ia-advice">
+    <div><h2>{c.question}</h2><p>{c.tip}</p></div>
+    <a class="ia-cta" href={team?'/presupuesto-uniformes':askWorkshop(c.prompt)}>{team?'Pedir presupuesto':'Consultar por WhatsApp'} <span aria-hidden="true">↗</span></a>
+  </aside>
+  <nav class="ia-wrap ia-next" aria-label="Otras categorías">
+    {collections.filter(item=>item.slug!==c.slug).map(item=><a href={item.href}><img src={item.photo} alt="" width="48" height="48" loading="lazy"/>{item.name}</a>)}
+  </nav>
+  <Footer client:visible/>
+</BaseLayout>

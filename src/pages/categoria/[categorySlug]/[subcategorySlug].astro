@@ -1,10 +1,6 @@
 ---
-import Layout from '../../../layouts/BaseLayout.astro';
-import CategoryPageOptimized from '../../../components/pages/CategoryPageOptimized';
-
-const { categorySlug, subcategorySlug } = Astro.params;
+import {workshopCategories} from '../../../lib/workshopCatalog';
+export const prerender=false;
+const category=Astro.params.categorySlug??Astro.params.slug?.split('/')[0];
+return Astro.redirect(workshopCategories.some(c=>c.slug===category)?'/categoria/'+encodeURIComponent(category!):'/productos',302);
 ---
-
-<Layout title={`${subcategorySlug} - ${categorySlug}`}>
-  <CategoryPageOptimized client:load categorySlug={categorySlug} subcategorySlug={subcategorySlug} />
-</Layout>

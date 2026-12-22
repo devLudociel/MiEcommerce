@@ -1,0 +1,90 @@
+.ai-studio {
+  background: #f7f1ff;
+  border: 1px solid #e0ccfa;
+  border-radius: 18px;
+  padding: 14px;
+  color: #35163f;
+  min-width: 0;
+}
+.ai-studio summary,
+.ai-total,
+.ai-result .bx-links > * {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.ai-studio summary:after {
+  content: '+';
+  font-size: 20px;
+}
+.ai-studio[open] summary:after {
+  content: '−';
+}
+.ai-studio summary small,
+.ai-total strong {
+  margin-left: auto;
+}
+.ai-body,
+.ai-result {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 12px;
+}
+.ai-body > * {
+  min-width: 0;
+}
+.ai-body progress {
+  width: 100%;
+  height: 10px;
+  accent-color: #7738b5;
+}
+.ai-body .ai-notice {
+  background: white;
+  padding: 10px;
+  border-radius: 10px;
+  color: #45215c;
+}
+.ai-body textarea {
+  resize: vertical;
+  border-radius: 10px;
+  padding: 10px;
+  max-width: 100%;
+  font-weight: 500;
+  font-size: 16px;
+}
+.bx .ai-body .ai-permission {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-body img {
+  margin: auto;
+  max-height: 300px;
+  border-radius: 14px;
+  object-fit: contain;
+}
+.ai-body .ai-photo {
+  max-height: 130px;
+}
+.ai-result {
+  text-align: center;
+}
+.ai-result .bx-links > * {
+  justify-content: center;
+  flex: 1;
+  background: white;
+  border-radius: 12px;
+  font-size: 14px;
+  padding: 10px 0;
+}
+.ai-studio button:disabled {
+  cursor: not-allowed;
+}
+.bx-form .ai-body label {
+  margin: 0;
+}
+.bx .ai-body .bx-main {
+  justify-content: center;
+}

@@ -1,0 +1,14 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import AccountMenu from '../components/account/AccountMenu';
+import RequireAuth from '../components/auth/RequireAuth';
+import '../styles/account.css';
+const {title}=Astro.props;
+Astro.response.headers.set('Cache-Control','private, no-store');
+---
+<BaseLayout title={title+' | ImprimeArte'}>
+  <div class="ia-wrap account-layout">
+    <AccountMenu path={Astro.url.pathname}/>
+    <div class="account-body"><RequireAuth client:load><slot/></RequireAuth></div>
+  </div>
+</BaseLayout>

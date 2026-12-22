@@ -1,19 +1,13 @@
 ---
-/**
- * DEPRECATED: This page has been replaced by /checkout
- * Redirecting to new checkout page with improved features
- */
-const nonce = Astro.locals?.cspNonce;
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Bag from '../components/cart/Bag';
 ---
-
-<html lang="es">
-  <head>
-    <meta http-equiv="refresh" content="0;url=/checkout" />
-    <script nonce={nonce}>
-      window.location.href = '/checkout';
-    </script>
-  </head>
-  <body>
-    <p>Redirigiendo a checkout...</p>
-  </body>
-</html>
+<BaseLayout title="Tu carrito | ImprimeArte" description="Comprueba los diseños, las cantidades y el subtotal de tu pedido.">
+  <section class="ia-wrap bag-page">
+    <a href="/productos">← Volver al catálogo</a>
+    <h1>Tu carrito<span>.</span></h1>
+    <Bag client:only="react" page>
+      <p slot="fallback">Cargando carrito…</p>
+    </Bag>
+  </section>
+</BaseLayout>

@@ -1,3 +1,4 @@
+import {workshopCategories} from '../lib/workshopCatalog';
 import type { APIRoute } from 'astro';
 import { getBlogPosts } from '../lib/pages';
 
@@ -6,13 +7,12 @@ const SITE = 'https://imprimearte.es';
 const staticRoutes: { url: string; priority: string; changefreq: string }[] = [
   { url: '/', priority: '1.0', changefreq: 'weekly' },
   { url: '/productos', priority: '0.9', changefreq: 'daily' },
-  { url: '/productos/ofertas', priority: '0.8', changefreq: 'daily' },
+  ...workshopCategories.map(c=>({url:'/categoria/'+c.slug,priority:'0.8',changefreq:'weekly'})),
   { url: '/blog', priority: '0.8', changefreq: 'weekly' },
   { url: '/sobre-nosotros', priority: '0.7', changefreq: 'monthly' },
   { url: '/como-funciona', priority: '0.7', changefreq: 'monthly' },
   { url: '/contacto', priority: '0.7', changefreq: 'monthly' },
   { url: '/faq', priority: '0.6', changefreq: 'monthly' },
-  { url: '/guia-materiales', priority: '0.6', changefreq: 'monthly' },
   { url: '/devoluciones', priority: '0.5', changefreq: 'yearly' },
   { url: '/politica-privacidad', priority: '0.3', changefreq: 'yearly' },
   { url: '/terminos-condiciones', priority: '0.3', changefreq: 'yearly' },

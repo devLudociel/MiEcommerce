@@ -1,20 +1,6 @@
 ---
-import Layout from '../../layouts/BaseLayout.astro';
-import CategoryPageOptimized from '../../components/pages/CategoryPageOptimized';
-
-export const prerender = false; // Habilita SSR para esta página
-
-Astro.response.headers.set(
-  'Cache-Control',
-  'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
-);
-
-const { slug } = Astro.params;
-const slugArray = slug ? slug.split('/') : [];
-const categorySlug = slugArray[0];
-const subcategorySlug = slugArray[1];
+import {workshopCategories} from '../../lib/workshopCatalog';
+export const prerender=false;
+const category=Astro.params.categorySlug??Astro.params.slug?.split('/')[0];
+return Astro.redirect(workshopCategories.some(c=>c.slug===category)?'/categoria/'+encodeURIComponent(category!):'/productos',302);
 ---
-
-<Layout title={`Categoría`}>
-  <CategoryPageOptimized categorySlug={categorySlug} subcategorySlug={subcategorySlug} client:load />
-</Layout>

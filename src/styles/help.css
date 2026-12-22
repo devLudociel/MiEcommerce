@@ -1,0 +1,236 @@
+.help-page,
+.portfolio {
+  padding-block: clamp(34px, 5vw, 75px);
+}
+.help-page h1,
+.portfolio h1,
+.login-shop h1,
+.account-body h1 {
+  font: 800 clamp(40px, 5vw, 78px) / 1 var(--display);
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+.help-page h1 span,
+.portfolio h1 span {
+  color: var(--pink);
+}
+.help-page h2 {
+  font: 760 clamp(25px, 2.4vw, 36px) / 1.1 var(--display);
+  letter-spacing: -0.04em;
+}
+.help-title,
+.help-group,
+.help-contact {
+  display: grid;
+  grid-template-columns: 1fr 1.65fr;
+  gap: 6%;
+  padding-block: 36px;
+  border-bottom: 1px solid var(--line);
+}
+.help-title {
+  grid-template-columns: 1.55fr 1fr;
+  align-items: center;
+  padding-top: 0;
+}
+.help-group div {
+  min-width: 0;
+}
+.help-group details + details {
+  border-top: 1px solid var(--line);
+}
+.help-group summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: clamp(17px, 1.35vw, 22px);
+  font-weight: 680;
+  cursor: pointer;
+  gap: 16px;
+  padding: 17px 0;
+}
+.help-group summary::-webkit-details-marker {
+  display: none;
+}
+.help-group svg {
+  flex-shrink: 0;
+}
+.help-group details[open] svg {
+  transform: rotate(45deg);
+}
+.help-group details a,
+.help-page button {
+  font-weight: 650;
+  color: var(--pink);
+  display: inline-block;
+  margin: 12px 0 18px;
+}
+.help-page p,
+.portfolio-head p {
+  line-height: 1.55;
+  color: #504b56;
+  max-width: 65ch;
+}
+.help-page > .ia-cta {
+  margin-top: 30px;
+}
+.help-page :is(input, textarea, select) {
+  border: 1px solid #d5cfdb;
+  border-radius: 16px;
+  display: block;
+  padding: 15px 18px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 450;
+  background: white;
+}
+.help-page input[type='search'] {
+  border-radius: 40px;
+  background: var(--cream);
+}
+.help-contact {
+  grid-template-columns: 1fr 1fr;
+  border: 0;
+  padding: 0;
+  gap: 28px;
+}
+.help-contact > div,
+.help-contact > section {
+  border-radius: 30px;
+  padding: clamp(24px, 3vw, 54px);
+  background: #e8dcff;
+  position: relative;
+  overflow: hidden;
+}
+.help-contact > div {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.help-contact > div p {
+  margin: 20px 0;
+  max-width: 34ch;
+  font-size: 18px;
+}
+.help-contact > div a {
+  font-weight: 680;
+  margin-bottom: 8px;
+  font-size: 19px;
+}
+.help-contact > div img {
+  width: min(80%, 345px);
+  align-self: flex-end;
+  margin: 22px 0 -18% auto;
+  transform: rotate(6deg);
+  border-radius: 25px;
+  border: 7px solid white;
+}
+.help-contact > section {
+  background: var(--cream);
+}
+.help-contact label {
+  display: block;
+  font-weight: 700;
+  margin: 22px 0 12px;
+}
+.help-contact label :is(select, textarea) {
+  margin-top: 8px;
+}
+.help-contact > section p {
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+.help-contact > section a {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-weight: 660;
+  min-height: 50px;
+  margin-top: 12px;
+  text-align: center;
+}
+.help-mail {
+  border: 1px solid var(--ink);
+  border-radius: 32px;
+}
+.help-track {
+  font-size: 14px;
+}
+.portfolio-head p {
+  margin-block: 18px 24px;
+  font-size: 18px;
+}
+.portfolio-head div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 26px;
+}
+.portfolio-head button {
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  padding: 10px 18px;
+  font-weight: 630;
+}
+.portfolio-head button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.portfolio .ia-work-grid img {
+  object-fit: cover;
+}
+.portfolio .ia-viewer-photo img {
+  object-fit: contain;
+  background: var(--cream);
+}
+.portfolio .ia-work-grid button {
+  text-align: left;
+  align-self: start;
+}
+.portfolio .ia-work-grid b {
+  font: 740 clamp(20px, 2vw, 28px) / 1.1 var(--display);
+  display: block;
+  margin: 14px 0 6px;
+}
+.portfolio .ia-work-grid p {
+  color: #5d5662;
+  font-size: 15px;
+}
+@media (max-width: 760px) {
+  .help-title,
+  .help-group,
+  .help-contact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .help-contact > div img {
+    display: none;
+  }
+  .help-contact > div p {
+    font-size: 16px;
+    margin: 12px 0;
+  }
+  .help-contact > div a {
+    font-size: 16px;
+  }
+  .help-group {
+    padding: 24px 0;
+  }
+  .portfolio-head button {
+    font-size: 14px;
+    padding: 9px 13px;
+  }
+  .portfolio .ia-work-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 12px;
+    overflow: visible;
+  }
+  .portfolio .ia-work-grid button {
+    min-width: 0;
+    width: 100%;
+  }
+  .portfolio .ia-work-grid p {
+    font-size: 13px;
+  }
+}

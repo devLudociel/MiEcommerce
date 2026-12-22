@@ -1,0 +1,97 @@
+.ia-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  background: #f6f1fc;
+  border-radius: 28px;
+  overflow: hidden;
+  margin-bottom: clamp(50px, 5vw, 86px);
+  scroll-margin-top: 135px;
+}
+.ia-proof,
+.ia-swipe-photo {
+  background-image: url('/tienda/comparar.webp');
+  background-size: 201% 100.5%;
+  background-position: 99.75% center;
+}
+.ia-proof {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  isolation: isolate;
+}
+.ia-swipe-photo,
+.ia-proof input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-position: 0.25% center;
+}
+.ia-proof input {
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: pan-y;
+  margin: 0;
+}
+.ia-proof:focus-within {
+  outline: 4px solid #633787;
+  outline-offset: -5px;
+}
+.ia-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: white;
+  width: 3px;
+  box-shadow: 0 0 8px #0003;
+}
+.ia-divider span {
+  position: absolute;
+  top: 62%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 100%;
+  width: 46px;
+  height: 46px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 14px #0002;
+}
+.ia-story {
+  padding: clamp(24px, 4vw, 70px);
+}
+.ia-story p {
+  margin: 18px 0 12px;
+  line-height: 1.55;
+  max-width: 48ch;
+}
+.ia-story button {
+  background: white;
+  border: 1px solid #ded5e5;
+  padding: 11px 18px;
+  font-weight: 650;
+  border-radius: 40px;
+  margin-right: 8px;
+}
+.ia-story button:hover {
+  border-color: currentColor;
+}
+.ia-story small {
+  display: block;
+  color: #61566e;
+  margin: 13px 0 24px;
+}
+@media (max-width: 850px) {
+  .ia-compare {
+    grid-template-columns: 1fr;
+  }
+  .ia-story h2 br {
+    display: none;
+  }
+  .ia-story button {
+    font-size: 14px;
+    padding: 10px 14px;
+  }
+}

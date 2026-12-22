@@ -2,6 +2,7 @@
 // Panel de administración para zonas y métodos de envío
 
 import { useEffect, useState } from 'react';
+import {deliveryRate} from '../../lib/deliveryRates';
 import { db } from '../../lib/firebase';
 import {
   collection,
@@ -103,7 +104,7 @@ export default function AdminShippingPanel() {
         setLoading(false);
 
         // Expandir primera zona si hay alguna
-        if (items.length > 0 && !expandedZone) {
+        if (items[0] && !expandedZone) {
           setExpandedZone(items[0].id);
         }
       },
@@ -122,7 +123,7 @@ export default function AdminShippingPanel() {
           id: doc.id,
           ...doc.data(),
         })) as ShippingMethod[];
-        setMethods(items.sort((a, b) => b.priority - a.priority));
+        setMethods(items.map(m=>deliveryRate(m)).sort((a, b) => b.priority - a.priority));
       },
       (error) => {
         console.error('[AdminShippingPanel] Firestore error:', error);
@@ -216,7 +217,7 @@ export default function AdminShippingPanel() {
         zoneMethods.length > 0
           ? `Esta zona tiene ${zoneMethods.length} método(s) de envío que también se eliminarán.`
           : 'Esta acción no se puede deshacer.',
-      type: 'danger',
+      type: 'warning',
       confirmText: 'Eliminar',
       cancelText: 'Cancelar',
     });
@@ -297,10 +298,10 @@ export default function AdminShippingPanel() {
         name: methodForm.name.trim(),
         description: methodForm.description.trim(),
         basePrice: methodForm.basePrice,
-        pricePerKg: methodForm.pricePerKg || undefined,
-        maxWeight: methodForm.maxWeight || undefined,
+        pricePerKg: methodForm.pricePerKg || 0,
+        maxWeight: methodForm.maxWeight || 0,
         estimatedDays: methodForm.estimatedDays,
-        freeShippingThreshold: methodForm.freeShippingThreshold || undefined,
+        freeShippingThreshold: methodForm.freeShippingThreshold || 0,
         active: methodForm.active,
         priority: methodForm.priority,
         updatedAt: Timestamp.now(),
@@ -328,7 +329,7 @@ export default function AdminShippingPanel() {
     const confirmed = await confirm({
       title: '¿Eliminar método de envío?',
       message: `Se eliminará "${method.name}". Esta acción no se puede deshacer.`,
-      type: 'danger',
+      type: 'warning',
       confirmText: 'Eliminar',
       cancelText: 'Cancelar',
     });
@@ -419,7 +420,7 @@ export default function AdminShippingPanel() {
         for (const range of zone.postalCodes) {
           if (range.includes('-')) {
             const [start, end] = range.split('-').map((s) => parseInt(s.trim(), 10));
-            if (code >= start && code <= end) return true;
+            if (start !== undefined && end !== undefined && code >= start && code <= end) return true;
           } else if (parseInt(range.trim(), 10) === code) {
             return true;
           }

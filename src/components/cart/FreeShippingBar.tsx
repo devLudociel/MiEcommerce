@@ -25,19 +25,19 @@ export default function FreeShippingBar({ subtotal, className = '' }: FreeShippi
 
   if (!threshold || subtotal <= 0) return null;
 
-  const remaining = threshold - subtotal;
+  const remaining = (Math.round(threshold * 100) - Math.round(subtotal * 100)) / 100;
   const unlocked = remaining <= 0;
   const progress = Math.min((subtotal / threshold) * 100, 100);
 
   return (
-    <div className={`rounded-lg p-2.5 ${unlocked ? 'bg-green-50' : 'bg-cyan-50'} ${className}`}>
+    <div className={`rounded-lg p-2.5 ${unlocked ? 'bg-green-50' : 'bg-purple-50'} ${className}`}>
       <p className={`text-xs font-medium mb-1.5 ${unlocked ? 'text-green-700' : 'text-gray-700'}`}>
         {unlocked ? (
-          <>🎉 ¡Genial! Tienes envío gratis</>
+          <>Envío gratis con Correos</>
         ) : (
           <>
-            🚚 Te faltan <span className="font-bold">€{remaining.toFixed(2)}</span> para el envío
-            gratis
+            Te faltan <span className="font-bold">{remaining.toFixed(2).replace('.', ',')} €</span>{' '}
+            para el envío gratis con Correos
           </>
         )}
       </p>
@@ -51,7 +51,7 @@ export default function FreeShippingBar({ subtotal, className = '' }: FreeShippi
       >
         <div
           className={`h-full rounded-full transition-all duration-500 ${
-            unlocked ? 'bg-green-500' : 'bg-gradient-to-r from-cyan-500 to-pink-500'
+            unlocked ? 'bg-green-500' : 'bg-purple-700'
           }`}
           style={{ width: `${progress}%` }}
         />

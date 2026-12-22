@@ -1,4 +1,7 @@
 ---
+import Treats from '../../components/sections/Treats';
+import {workshopCategory,treatsSlug,treatsDescription,workshopText} from '../../lib/workshopCatalog';
+import {getFeaturedProduct, productCover, galleryImages} from '../../lib/featuredProducts';
 import Layout from '../../layouts/BaseLayout.astro';
 import ProductDetailWithProvider from '../../components/sections/ProductDetailWithProvider';
 import { getAdminDb } from '../../lib/firebase-admin';
@@ -12,6 +15,7 @@ Astro.response.headers.set(
 
 const { slug } = Astro.params;
 
+if (!workshopCategory(slug)) return Astro.redirect('/productos',302);
 if (!slug) {
   return Astro.redirect('/404');
 }
@@ -40,6 +44,7 @@ interface ProductDoc {
 
 let product: ProductDoc | null = null;
 try {
+  if(import.meta.env.DEV && !import.meta.env.FIREBASE_SERVICE_ACCOUNT && !import.meta.env.FIREBASE_CLIENT_EMAIL) throw new Error('Vista local sin servicio admin');
   const db = getAdminDb();
   const snap = await db.collection('products').where('slug', '==', slug).limit(1).get();
   if (!snap.empty) {
@@ -50,15 +55,17 @@ try {
   product = null;
 }
 
-const productName = product?.name ?? 'Producto';
+const feature = getFeaturedProduct(slug);
+const productName = feature?.name ?? product?.name ?? 'Producto';
 const title = product?.metaTitle?.trim()
   ? product.metaTitle
   : `${productName} | ImprimeArte`;
-const description = product?.metaDescription?.trim()
+const rawDescription = product?.metaDescription?.trim()
   ? product.metaDescription
   : product?.description?.slice(0, 160) ??
-    'Producto personalizable en ImprimeArte. Estampado, bordado, impresión 3D y más en La Palma.';
-const ogImage = product?.images?.[0] ?? '/logoFac.png';
+    'Producto personalizable en ImprimeArte. Estampado DTF, impresión 3D y más en La Palma.';
+const description=slug===treatsSlug?treatsDescription:workshopText(rawDescription,slug);
+const ogImage = productCover(slug) ?? product?.images?.[0] ?? '/logoFac.png';
 
 const variantPrices = Array.isArray(product?.variants)
   ? product!.variants
@@ -83,14 +90,14 @@ const productImages = Array.isArray(product?.images) && product!.images!.length
   ? product!.images!.filter((img): img is string => typeof img === 'string' && img.length > 0)
   : ['https://imprimearte.es/logoFac.png'];
 
-const schema = product
+const schema = slug!==treatsSlug && product && !feature?.variablePrice
   ? {
       '@context': 'https://schema.org',
       '@type': 'Product',
       '@id': `${productUrl}#product`,
       name: productName,
       description: product.description ?? description,
-      image: productImages,
+      image: galleryImages(slug, productImages).map(img => img.startsWith('/') ? 'https://imprimearte.es' + img : img),
       sku: product.slug ?? product.id,
       mpn: product.id,
       brand: {
@@ -102,7 +109,7 @@ const schema = product
         '@type': 'Offer',
         url: productUrl,
         priceCurrency: 'EUR',
-        price: finalPrice.toFixed(2),
+        price: (feature?.price ?? finalPrice).toFixed(2),
         availability: inStock
           ? 'https://schema.org/InStock'
           : 'https://schema.org/OutOfStock',
@@ -130,5 +137,5 @@ const schema = product
 ---
 
 <Layout title={title} description={description} ogImage={ogImage} ogType="product" schema={schema}>
-  <ProductDetailWithProvider slug={slug} client:load />
+  {slug===treatsSlug?<Treats client:load />:<ProductDetailWithProvider slug={slug} client:load />}
 </Layout>

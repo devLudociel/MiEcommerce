@@ -1,3 +1,5 @@
+import {workshopCategory,shopName} from '../lib/workshopCatalog';
+import {miniSlug,editions} from '../lib/miniyo';
 import type { APIRoute } from 'astro';
 import { getAdminDb } from '../lib/firebase-admin';
 
@@ -106,13 +108,14 @@ export const GET: APIRoute = async () => {
       .map((doc) => {
         const product = doc.data() as Product;
 
-        if (product.category === 'servicios-digitales') return null;
+        if(!workshopCategory(product.slug))return null;
+        if(product.slug===miniSlug){product.basePrice=editions[0].price;product.name='MINIYO Attitude 08 y Pop Clásico';}
 
         const image = getFirstImage(product);
         if (!image) return null;
 
         const slug = product.slug || doc.id;
-        const title = product.name || product.metaTitle || slug;
+        const title = shopName(slug) || product.name || product.metaTitle || slug;
         const link = `${SITE_URL}/producto/${slug}`;
 
         return [

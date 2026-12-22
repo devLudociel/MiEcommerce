@@ -2,6 +2,7 @@
 // Prompt y helpers puros del chatbot de la web (sin dependencias de Firebase,
 // para poder testearlos de forma aislada). El endpoint /api/chat los consume.
 
+import {deliverySummary} from './deliveryRates';
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -49,7 +50,7 @@ CÓMO FUNCIONA LA WEB:
 
 PLAZOS Y ENVÍOS (orientativos):
 - Producción: 3-5 días hábiles según el producto.
-- Envío estándar: aprox. 4,99 €, gratis a partir de 50 €. El coste exacto se calcula en el checkout.
+- ${deliverySummary}. Los cupones de envío gratis solo se aplican a Correos. MRW urgente no acelera la fabricación.
 - Actualmente entregamos en las Islas Canarias. Para otras zonas, indica que consulten por WhatsApp.
 
 CONTACTO HUMANO:

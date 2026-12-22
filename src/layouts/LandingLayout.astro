@@ -4,6 +4,7 @@ import CookieConsent from '../components/analytics/CookieConsent.tsx';
 import WelcomeBonusPopup from '../components/common/WelcomeBonusPopup';
 import AiChatWidget from '../components/support/AiChatWidget.astro';
 import '../styles/global.css';
+import '../styles/tienda.css';
 
 interface Props {
   title: string;
@@ -125,6 +126,6 @@ const {
       facebookPixelId={facebookPixelId}
     />
     <WelcomeBonusPopup client:load />
-    <AiChatWidget />
+    {Astro.url.pathname.replace(/\/$/, '') !== '/presupuesto-uniformes' && <AiChatWidget />}
   </body>
 </html>

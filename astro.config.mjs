@@ -9,6 +9,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 const shouldAnalyze = process.env.ANALYZE === 'true';
 
 export default defineConfig({
+  devToolbar: { enabled: false },
   integrations: [tailwind(), react()],
   output: 'server',
   adapter: vercel(),
@@ -45,6 +46,7 @@ export default defineConfig({
     // FIX: Optimize dependencies to prevent 504 Outdated Optimize Dep errors
     optimizeDeps: {
       include: [
+        'pdfmake/build/pdfmake',
         '@stripe/stripe-js',
         '@stripe/react-stripe-js',
         'react',

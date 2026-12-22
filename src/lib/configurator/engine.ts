@@ -670,11 +670,8 @@ function normalizePricingFromV2(
       const unitsPerSheet = toPositiveInt(rawRule.unitsPerSheet, 0);
       const sheetPricingTiers = normalizeTierList(rawRule.sheetPricingTiers ?? rawRule.tiers);
 
-      if (
-        Object.keys(match).length === 0 ||
-        unitsPerSheet <= 0 ||
-        sheetPricingTiers.length === 0
-      ) {
+      // Conservar las unidades inválidas hasta que el validador indique la regla afectada.
+      if (Object.keys(match).length === 0 || sheetPricingTiers.length === 0) {
         continue;
       }
 

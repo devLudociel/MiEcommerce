@@ -1,0 +1,128 @@
+.mc-open,
+.mc-action,
+.mc-file,
+.mc-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 750;
+  border-radius: 16px;
+  padding: 13px;
+  text-align: center;
+  cursor: pointer;
+  line-height: 1.35;
+}
+.mc-open {
+  background: #f4edff;
+  color: #582a84;
+  border: 1px solid #e4d3ff;
+  margin: 14px 0;
+}
+.mc-open:hover {
+  background: #ecdeff;
+}
+.mc-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(94vw, 670px);
+  max-height: 94dvh;
+  padding: clamp(14px, 3vw, 26px);
+  border: 0;
+  border-radius: 24px;
+  color: #351635;
+  background: white;
+  overscroll-behavior: contain;
+}
+.mc-dialog::backdrop {
+  background: #1b092bbb;
+  backdrop-filter: blur(5px);
+}
+.mc-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.mc-dialog header small {
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #8944a9;
+  font-size: 11px;
+}
+.mc-dialog h2 {
+  font-size: clamp(20px, 4vw, 27px);
+  font-weight: 850;
+  line-height: 1.2;
+}
+.mc-dialog header button {
+  background: #f6f1f8;
+  padding: 9px;
+  border-radius: 50%;
+}
+.mc-art {
+  width: 100%;
+  max-height: 41dvh;
+  object-fit: contain;
+  border-radius: 15px;
+  background: #fff3df;
+}
+.mc-dialog p,
+.mc-consent {
+  font-size: 14px;
+  color: #604c66;
+  line-height: 1.45;
+  margin: 10px 0;
+}
+.mc-dialog .my-picker {
+  margin: 21px 0 12px;
+}
+.mc-dialog .my-includes p {
+  margin: 3px 0;
+}
+.mc-action {
+  background: #43133e;
+  color: white;
+  margin: 10px 0 0;
+}
+.mc-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.mc-file {
+  position: relative;
+  flex-direction: column;
+  background: #faf5ff;
+  border: 2px dashed #c8a9df;
+  padding: 28px 8px;
+  margin: 18px 0;
+}
+.mc-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.mc-file:focus-within {
+  outline: 2px solid purple;
+}
+.mc-file img {
+  height: 160px;
+  border-radius: 10px;
+}
+.mc-consent {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+}
+.mc-consent input {
+  margin-top: 4px;
+  accent-color: #511744;
+}
+.mc-save {
+  color: #57207d;
+}

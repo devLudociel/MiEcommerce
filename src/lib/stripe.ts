@@ -1,4 +1,6 @@
 // src/lib/stripe.ts
-import { loadStripe } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
 
-export const stripePromise = loadStripe(import.meta.env.PUBLIC_STRIPE_PUBLISHABLE_KEY);
+export const stripePromise = import.meta.env.PUBLIC_STRIPE_PUBLISHABLE_KEY
+  ? loadStripe(import.meta.env.PUBLIC_STRIPE_PUBLISHABLE_KEY)
+  : null;

@@ -1,3 +1,4 @@
+import {deliverySummary} from '../../lib/deliveryRates';
 import { memo, useMemo } from 'react';
 import Icon from '../ui/Icon';
 
@@ -335,7 +336,7 @@ export const ProductInfo = memo(function ProductInfo({
         {freeShipping && (
           <div className="flex items-center gap-3 text-green-600">
             <Icon name="truck" className="w-6 h-6" />
-            <span className="font-medium">Envío gratis en pedidos superiores a €50</span>
+            <span className="font-medium">{deliverySummary}</span>
           </div>
         )}
         {warranty && (

@@ -1,3 +1,4 @@
+import {deliverySummary} from '../../lib/deliveryRates';
 import { useState } from 'react';
 
 export default function TerminosCondicionesComponent() {
@@ -167,8 +168,7 @@ export default function TerminosCondicionesComponent() {
           </ul>
           <p>
             Los gastos de envío se calcularán según el destino y se mostrarán claramente antes de
-            confirmar el pedido. Ofrecemos envío gratuito en pedidos superiores a 50€ en España
-            peninsular.
+            confirmar el pedido.
           </p>
         </div>
       ),
@@ -215,28 +215,8 @@ export default function TerminosCondicionesComponent() {
       title: 'Envíos y Entregas',
       content: (
         <div className="space-y-4">
-          <p>
-            <strong>Zonas de Envío:</strong>
-          </p>
-          <ul className="list-disc ml-6 space-y-2">
-            <li>España Peninsular y Baleares: 2-3 días hábiles</li>
-            <li>Canarias, Ceuta y Melilla: 5-7 días hábiles (consultar condiciones especiales)</li>
-            <li>Unión Europea: 5-10 días hábiles</li>
-          </ul>
-          <p>
-            <strong>Tipos de Envío:</strong>
-          </p>
-          <ul className="list-disc ml-6 space-y-2">
-            <li>
-              <strong>Estándar:</strong> Gratuito en pedidos +50€, 5.99€ en pedidos inferiores
-            </li>
-            <li>
-              <strong>Express (24-48h):</strong> 9.99€
-            </li>
-            <li>
-              <strong>Urgente (24h):</strong> 14.99€
-            </li>
-          </ul>
+          <p>Enviamos a toda Canarias. {deliverySummary}.</p>
+          <p>El envío gratis con Correos se calcula sobre el subtotal de artículos antes de descuentos. Los cupones de envío gratuito solo se aplican a Correos. MRW urgente mantiene el plazo de fabricación.</p>
           <p>
             Los plazos de entrega son orientativos y comienzan a contar desde la aprobación del
             diseño y finalización de la producción. No incluyen fines de semana ni festivos.

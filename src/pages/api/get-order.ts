@@ -89,21 +89,44 @@ export const GET: APIRoute = async ({ url, request }) => {
     const orderData = orderSnap.data() as any;
 
     // Formatear la orden para que coincida con la interfaz esperada
-    const createdAtIso =
-      typeof orderData.createdAt?.toDate === 'function'
-        ? orderData.createdAt.toDate().toISOString()
-        : new Date().toISOString();
+    const iso = (value: unknown) => {
+      if (!value) return undefined;
+      const date =
+        typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function'
+          ? value.toDate()
+          : new Date(String(value));
+      return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+    };
+    const createdAtIso = iso(orderData.createdAt);
 
     const order = {
       id: orderSnap.id,
       date: createdAtIso,
       createdAt: createdAtIso,
       items: orderData.items || [],
+      trackingNumber: orderData.trackingNumber,
+      carrier: orderData.carrier,
+      deliveryMode:
+        orderData.deliveryMode ??
+        (/recogida/i.test(orderData.shippingInfo?.shippingMethodName ?? '') ? 'pickup' : undefined),
+      estimatedDelivery: iso(orderData.estimatedDelivery),
+      trackingHistory: Array.isArray(orderData.trackingHistory)
+        ? orderData.trackingHistory.map((event: Record<string, unknown>) => ({
+            status: event.status,
+            description: event.description,
+            location: event.location,
+            timestamp: iso(event.timestamp),
+          }))
+        : [],
+      couponDiscount: Number(orderData.couponDiscount || 0),
+      walletDiscount: Number(orderData.walletDiscount || 0),
+      bundleDiscount: Number(orderData.bundleDiscount || 0),
+      tax: Number(orderData.tax ?? orderData.iva ?? 0),
       shippingInfo: orderData.shippingInfo || {},
-      paymentInfo: { method: orderData.paymentMethod || 'card' },
-      paymentMethod: orderData.paymentMethod || 'card',
+      paymentInfo: { method: orderData.paymentMethod || orderData.paymentInfo?.method },
+      paymentMethod: orderData.paymentMethod || orderData.paymentInfo?.method,
       subtotal: Number(orderData.subtotal || 0),
-      shipping: Number(orderData.shipping || orderData.shippingCost || 0),
+      shipping: Number(orderData.shipping ?? orderData.shippingCost ?? 0),
       total: Number(orderData.total || 0),
       status: orderData.status || 'pending',
       paymentStatus: orderData.paymentStatus || 'pending',
@@ -124,7 +147,11 @@ export const GET: APIRoute = async ({ url, request }) => {
     return new Response(
       JSON.stringify({
         error: 'Error al obtener pedido',
-        details: import.meta.env.DEV ? (error instanceof Error ? error.message : undefined) : undefined,
+        details: import.meta.env.DEV
+          ? error instanceof Error
+            ? error.message
+            : undefined
+          : undefined,
       }),
       {
         status: 500,

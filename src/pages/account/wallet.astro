@@ -1,12 +1,5 @@
 ---
-// src/pages/account/wallet.astro
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import RequireAuth from '../../components/auth/RequireAuth';
-import WalletPanel from '../../components/account/WalletPanel';
+import Layout from '../../layouts/AccountLayout.astro';
+import Panel from '../../components/account/WalletPanel';
 ---
-
-<BaseLayout title="Mi Monedero">
-  <RequireAuth client:only="react">
-    <WalletPanel client:load />
-  </RequireAuth>
-</BaseLayout>
+<Layout title="Monedero"><Panel client:load /></Layout>

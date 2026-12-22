@@ -1,4 +1,20 @@
-import React from 'react';
+const attributeNames: Record<string, string> = {
+  estilo: 'Estilo',
+  tamano: 'Tamaño',
+  mascota: 'Extra',
+  bebe: 'Extra',
+  envoltorio: 'Extra',
+  tarjeta: 'Extra',
+  paisaje: 'Extra',
+  color_caja: 'Caja',
+  nombre_caja: 'Nombre en la caja',
+  mensaje_caja: 'Mensaje',
+  detalles: 'Detalles',
+  size: 'Talla',
+  color: 'Color',
+  print_type: 'Estampado',
+  print_colors: 'Número de colores',
+};
 import type { CartItem } from '../../store/cartStore';
 
 interface Props {
@@ -11,21 +27,42 @@ export default function CustomizationDetails({ customization }: Props) {
   const lines: { label: string; value: string }[] = [];
 
   // New format: option_<groupId>_label fields
-  const optionKeys = Object.keys(customization).filter((k) => k.startsWith('option_') && k.endsWith('_label'));
+  const optionKeys = Object.keys(customization).filter(
+    (k) => k.startsWith('option_') && k.endsWith('_label')
+  );
   for (const key of optionKeys) {
     const groupId = key.slice('option_'.length, -'_label'.length);
-    const label = groupId.charAt(0).toUpperCase() + groupId.slice(1);
+    const label =
+      attributeNames[groupId] ??
+      groupId.charAt(0).toUpperCase() + groupId.slice(1).replaceAll('_', ' ');
     const val = customization[key];
-    if (val) lines.push({ label, value: String(val) });
+    if (val)
+      lines.push({
+        label: groupId === 'tamano' && String(val).startsWith('MINIYO') ? 'Versión' : label,
+        value: String(val),
+      });
+  }
+
+  for (const id of ['nombre_caja', 'mensaje_caja', 'detalles']) {
+    const value = customization['option_' + id];
+    if (value && !customization['option_' + id + '_label']) {
+      lines.push({ label: attributeNames[id]!, value: String(value) });
+    }
   }
 
   // Legacy: variantLabel / variant / size
   if (optionKeys.length === 0) {
     if (customization.selectedVariantLabel || customization.variantLabel) {
-      lines.push({ label: 'Variante', value: String(customization.selectedVariantLabel || customization.variantLabel) });
+      lines.push({
+        label: 'Variante',
+        value: String(customization.selectedVariantLabel || customization.variantLabel),
+      });
     }
     if (customization.selectedSize || customization.size) {
-      lines.push({ label: 'Tamaño', value: String(customization.selectedSize || customization.size) });
+      lines.push({
+        label: 'Tamaño',
+        value: String(customization.selectedSize || customization.size),
+      });
     }
   }
 
@@ -37,19 +74,28 @@ export default function CustomizationDetails({ customization }: Props) {
 
   // Placement
   if (customization.placementLabel || customization.placement) {
-    const val = [customization.placementLabel || customization.placement, customization.placementSize]
+    const val = [
+      customization.placementLabel || customization.placement,
+      customization.placementSize,
+    ]
       .filter(Boolean)
       .join(' · ');
     lines.push({ label: 'Posición', value: val as string });
   }
 
   // Design
-  if (customization.designMode === 'ready' && customization.designFileName) {
-    lines.push({ label: 'Diseño', value: String(customization.designFileName) });
+  if (
+    customization.designMode === 'ready' &&
+    (customization.designFileName || customization.uploadedImage)
+  ) {
+    lines.push({
+      label: 'Diseño',
+      value: String(customization.designFileName || 'Archivo adjunto'),
+    });
   } else if (customization.designMode === 'need-design') {
     lines.push({ label: 'Diseño', value: 'Servicio de diseño incluido' });
   } else if (customization.designMode === 'send-later') {
-    lines.push({ label: 'Diseño', value: 'Lo enviarás tras el pedido (te contactamos)' });
+    lines.push({ label: 'Diseño', value: 'Pendiente de enviar tras el pedido' });
   }
 
   if (customization.designNotes) {
@@ -68,7 +114,9 @@ export default function CustomizationDetails({ customization }: Props) {
             src={designFileUrl}
             alt="Diseño"
             className="w-10 h-10 object-contain rounded border border-indigo-200"
-            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).style.display = 'none';
+            }}
           />
           <span className="text-xs text-indigo-700 font-medium">Diseño adjunto</span>
         </div>
@@ -77,8 +125,8 @@ export default function CustomizationDetails({ customization }: Props) {
         <div className="text-xs text-gray-600 space-y-0.5">
           {lines.map((line) => (
             <div key={line.label} className="flex items-start gap-1">
-              <span className="font-medium text-gray-700">{line.label}:</span>
-              <span className="text-gray-600 break-words">{line.value}</span>
+              <span className="font-medium text-gray-700 shrink-0">{line.label}:</span>
+              <span className="text-gray-600 min-w-0 break-words">{line.value}</span>
             </div>
           ))}
         </div>

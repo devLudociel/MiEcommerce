@@ -1,0 +1,276 @@
+.shop-checkout {
+  --ink: #19181d;
+  --accent: #bd1454;
+  --sand: #faf8f3;
+  --edge: #e6e1d9;
+  color: var(--ink);
+  padding: clamp(24px, 4vw, 56px) clamp(14px, 4vw, 48px) 6rem;
+  background: var(--sand);
+}
+.shop-checkout [id] {
+  scroll-margin-top: calc(var(--header-height, 96px) + 1.5rem);
+}
+.shop-checkout :is(button, input, select, textarea, a):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.shop-checkout :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+.shop-checkout :is([type='checkbox'], [type='radio']) {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.shop-checkout .checkout-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: clamp(20px, 3vw, 36px);
+}
+.shop-checkout h1 {
+  font: inherit;
+  font-size: clamp(1.9rem, 3.8vw, 3.25rem);
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+  font-weight: 800;
+}
+.shop-checkout h2 {
+  font: inherit;
+  font-size: clamp(1.26rem, 2.2vw, 1.55rem);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+.shop-checkout .checkout-heading p {
+  margin-top: 0.6em;
+  font-size: 0.94rem;
+  color: #565258;
+}
+.shop-checkout .checkout-jump,
+.shop-checkout .checkout-confirm,
+.shop-checkout .checkout-apply {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.68rem 1rem;
+  min-height: 44px;
+  border-radius: 999px;
+  font-weight: 650;
+  font-size: 0.91rem;
+}
+.shop-checkout .checkout-jump {
+  color: var(--ink);
+  border: 1px solid #d6cfc5;
+  background: white;
+}
+.shop-checkout .checkout-jump:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.shop-checkout .checkout-main,
+.shop-checkout .checkout-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.shop-checkout .checkout-panel {
+  background: white;
+  padding: clamp(1rem, 2.5vw, 2rem);
+  border: 1px solid var(--edge);
+  border-radius: 1.35rem;
+  min-width: 0;
+}
+.shop-checkout :is(.checkout-field, [aria-label='Código de cupón']) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.67rem 0.85rem;
+  line-height: 1.4;
+  font-size: 1rem;
+  border: 1px solid #d5d1cc;
+  border-radius: 0.72rem;
+  min-height: 46px;
+  background: #fff;
+}
+.shop-checkout .checkout-field[aria-invalid='true'] {
+  border-color: #9f1239;
+}
+.shop-checkout ::placeholder {
+  color: #76717a;
+}
+.shop-checkout .checkout-option {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 0.94rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--edge);
+  padding: 1rem;
+}
+.shop-checkout .checkout-option:hover {
+  border-color: #a7a29f;
+}
+.shop-checkout .checkout-option:has(:checked) {
+  background: #fff6f9;
+  border-color: var(--accent);
+}
+.shop-checkout .checkout-summary {
+  font-variant-numeric: tabular-nums;
+}
+.shop-checkout .checkout-item {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.shop-checkout .checkout-image {
+  object-fit: cover;
+  width: clamp(54px, 16vw, 84px);
+  height: clamp(54px, 16vw, 84px);
+  border-radius: 0.8rem;
+  background: var(--sand);
+}
+.shop-checkout .checkout-counter {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 44px;
+  margin: 0.35rem 0;
+}
+.shop-checkout .checkout-counter button,
+.shop-checkout .checkout-remove,
+.shop-checkout [aria-label='Quitar cupón'] {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.shop-checkout .checkout-remove {
+  position: absolute;
+  right: -0.4rem;
+  top: -0.6rem;
+  color: #635b61;
+}
+.shop-checkout .checkout-remove:hover,
+.shop-checkout .checkout-counter button:enabled:hover {
+  background: var(--sand);
+  color: var(--accent);
+}
+.shop-checkout .checkout-prices {
+  display: grid;
+  gap: 0.55rem;
+}
+.shop-checkout .checkout-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent);
+}
+.shop-checkout .checkout-prices + a {
+  display: block;
+  margin-top: 0.75rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.shop-checkout .checkout-confirm,
+.shop-checkout .checkout-apply {
+  background-color: var(--ink);
+  color: white;
+}
+.shop-checkout .checkout-confirm {
+  width: 100%;
+  min-height: 54px;
+  font-size: 1rem;
+}
+.shop-checkout :is(.checkout-confirm, .checkout-apply):enabled:hover {
+  background-color: var(--accent);
+}
+.shop-checkout button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+@media (min-width: 1024px) {
+  .shop-checkout .checkout-grid {
+    grid-template-columns: minmax(0, 1.45fr) minmax(380px, 1fr);
+    gap: clamp(20px, 2.8vw, 36px);
+  }
+  .shop-checkout .checkout-summary {
+    position: sticky;
+    top: calc(var(--header-height, 96px) + 1rem);
+  }
+}
+.shop-checkout .checkout-heading h1,
+.shop-checkout h2 {
+  font-family: var(--display);
+}
+.checkout-return {
+  display: inline-block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 18px;
+}
+.checkout-return:hover {
+  text-decoration: underline;
+}
+.checkout-index {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 4vw, 36px);
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.checkout-index a {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 650;
+  min-height: 44px;
+}
+.checkout-index b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #e8ddff;
+}
+.checkout-index a:nth-child(2) b {
+  background: #ffdece;
+}
+.checkout-index a:nth-child(3) b {
+  background: #cdeaff;
+}
+.checkout-index a:hover b {
+  background: var(--ink);
+  color: #fff;
+}
+.checkout-later {
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #fff2bc;
+  margin-bottom: 20px;
+}
+.shop-checkout .checkout-panel:target {
+  border-color: #b499e6;
+}
+@media (max-width: 480px) {
+  .checkout-index {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .checkout-index a {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .checkout-index b {
+    width: 24px;
+    height: 24px;
+  }
+}

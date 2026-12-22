@@ -1,14 +1,11 @@
 ---
-// src/pages/contacto.astro
 import BaseLayout from '../layouts/BaseLayout.astro';
-import ContactoComponent from '../components/pages/ContactoComponent.tsx';
+import Content from '../components/pages/ContactoComponent';
+import Footer from '../components/sections/Footer';
+import '../styles/help.css';
 
-// SEO Optimizado
-const title = 'Contacto - Solicita tu Presupuesto Personalizado | ImprimeArte';
-const description = 'Contáctanos para tu proyecto de personalización en Los Llanos de Aridane. Atención personalizada, presupuestos sin compromiso. WhatsApp, email o visítanos. Respondemos en menos de 24h. Envío a toda Canarias.';
-const ogImage = '/og-contacto.jpg';
 ---
-
-<BaseLayout title={title} description={description} ogImage={ogImage}>
-  <ContactoComponent client:load />
+<BaseLayout title="Contacto | ImprimeArte" description="Prepara tu consulta por WhatsApp o correo con el taller de ImprimeArte en La Palma." ogImage="/tienda/encargo-moto-600.webp">
+  <div class="ia-wrap help-page"><Content client:load /></div>
+  <Footer client:visible/>
 </BaseLayout>

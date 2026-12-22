@@ -1,6 +1,7 @@
 // src/lib/faqs.ts
 // Sistema de gestión de FAQs (Preguntas Frecuentes)
 
+import {deliverySummary} from './deliveryRates';
 import { db } from './firebase';
 import {
   collection,
@@ -319,21 +320,21 @@ export const DEFAULT_FAQS: Omit<FAQInput, 'order'>[] = [
     category: 'envios',
     question: '¿Cuánto tarda la producción y el envío?',
     answer:
-      'La producción tarda entre 3-5 días hábiles dependiendo del producto y la técnica de personalización. El envío estándar tarda 2-3 días adicionales. Ofrecemos opciones de envío express (24-48h) y urgente (24h) por un coste adicional.',
+      'La fabricación depende del producto. Suma el transporte de Correos o MRW urgente al plazo indicado en la ficha.',
     active: true,
   },
   {
     category: 'envios',
     question: '¿Hacen envíos a toda España?',
     answer:
-      'Sí, enviamos a toda España peninsular y Baleares. Para envíos a Canarias, Ceuta y Melilla, consulta las condiciones especiales en nuestra página de envíos. También realizamos envíos internacionales a la Unión Europea.',
+      'Actualmente enviamos a todas las Islas Canarias.',
     active: true,
   },
   {
     category: 'envios',
     question: '¿El envío es gratuito?',
     answer:
-      'El envío estándar es gratuito en pedidos superiores a 50€. Para pedidos inferiores, el coste de envío es de 5.99€. Los envíos express y urgentes tienen un coste adicional independientemente del importe del pedido.',
+      deliverySummary,
     active: true,
   },
   // Pagos

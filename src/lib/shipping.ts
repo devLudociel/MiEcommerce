@@ -1,6 +1,7 @@
 // src/lib/shipping.ts
 // Sistema de cálculo de envíos por zonas
 
+import { correos, mrw, deliveryRate, shippingCharge } from './deliveryRates';
 import { db } from './firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 
@@ -111,7 +112,7 @@ export function isPostalCodeInRange(postalCode: string, ranges: string[]): boole
     // Rango: "35000-35999"
     if (range.includes('-')) {
       const [start, end] = range.split('-').map((s) => parseInt(s.trim(), 10));
-      if (code >= start && code <= end) return true;
+      if (start !== undefined && end !== undefined && code >= start && code <= end) return true;
     }
     // Lista: "35001,35002"
     else if (range.includes(',')) {
@@ -176,6 +177,7 @@ export async function getShippingMethods(zoneId: string): Promise<ShippingMethod
     // Filtrar activos y ordenar por prioridad en JS
     const activeMethods = methods
       .filter((m) => m.active)
+      .map((m) => deliveryRate(m))
       .sort((a, b) => (b.priority || 0) - (a.priority || 0));
     if (activeMethods.length === 0 && shouldUseDefaultShipping) {
       return DEFAULT_SHIPPING_METHODS.map((method, idx) => ({
@@ -213,7 +215,7 @@ export async function findShippingZone(address: ShippingAddress): Promise<Shippi
     }
 
     // Verificar por provincia
-    if (zone.provinces?.length > 0 && address.province) {
+    if (zone.provinces?.length && address.province) {
       const normalizedProvince = address.province.toLowerCase().trim();
       if (zone.provinces.some((p) => p.toLowerCase().trim() === normalizedProvince)) {
         return zone;
@@ -269,13 +271,14 @@ export async function calculateShipping(
     }
 
     // Verificar envío gratis
-    const isFree = method.freeShippingThreshold ? cartTotal >= method.freeShippingThreshold : false;
+    const charged = shippingCharge(price, method.freeShippingThreshold, cartTotal);
+    const isFree = charged === 0;
 
     quotes.push({
       methodId: method.id,
       methodName: method.name,
       description: method.description,
-      price: isFree ? 0 : price,
+      price: charged,
       originalPrice: price,
       isFree,
       estimatedDays: method.estimatedDays,
@@ -300,11 +303,11 @@ export function getMinFreeShippingThreshold(): Promise<number | null> {
       try {
         const snapshot = await getDocs(collection(db, 'shipping_methods'));
         const thresholds = snapshot.docs
-          .map((doc) => doc.data() as ShippingMethod)
+          .map((doc) => deliveryRate(doc.data() as ShippingMethod))
           .filter((m) => m.active && Number(m.freeShippingThreshold) > 0)
           .map((m) => Number(m.freeShippingThreshold));
 
-        if (thresholds.length === 0 && shouldUseDefaultShipping) {
+        if (snapshot.empty && shouldUseDefaultShipping) {
           return getDefaultMinThreshold();
         }
         return thresholds.length > 0 ? Math.min(...thresholds) : null;
@@ -338,7 +341,7 @@ export async function getCheapestShipping(
 
   // Ordenar por precio y devolver el más barato
   quotes.sort((a, b) => a.price - b.price);
-  return quotes[0];
+  return quotes[0] ?? null;
 }
 
 // ============================================================================
@@ -356,26 +359,12 @@ export const DEFAULT_CANARY_ZONE: Omit<ShippingZone, 'id'> = {
 
 export const DEFAULT_SHIPPING_METHODS: Omit<ShippingMethod, 'id' | 'zoneId'>[] = [
   {
-    name: 'Envío Estándar',
-    description: 'Entrega en 3-5 días laborables',
-    basePrice: 4.99,
-    pricePerKg: 1.5,
-    maxWeight: 30,
-    estimatedDays: '3-5',
-    freeShippingThreshold: 50,
+    ...correos,
     active: true,
-    priority: 10,
   },
   {
-    name: 'Envío Express',
-    description: 'Entrega en 1-2 días laborables',
-    basePrice: 9.99,
-    pricePerKg: 2.0,
-    maxWeight: 20,
-    estimatedDays: '1-2',
-    freeShippingThreshold: 100,
+    ...mrw,
     active: true,
-    priority: 20,
   },
   {
     name: 'Recogida en Tienda',
