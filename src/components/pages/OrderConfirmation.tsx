@@ -5,6 +5,8 @@ import { logger } from '../../lib/logger';
 import { db } from '../../lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import type { OrderItem, ShippingInfo, PaymentInfo, BillingInfo } from '../../types/firebase';
+import { bizumInstructions } from '../../lib/orders/bizum';
+import { pendingPhotos } from '../../lib/orders/pendingPhotos';
 import { safeImageSrc } from '../../lib/placeholders';
 // Analytics tracking
 import { ANALYTICS_READY_EVENT, trackPurchase } from '../../lib/analytics';
@@ -119,7 +121,8 @@ export default function OrderConfirmation() {
 
     const isPaid =
       order.paymentStatus === 'paid' ||
-      ['paid', 'processing', 'completed'].includes(String(order.status || ''));
+      order.paymentStatus === 'completed' ||
+      (!order.paymentStatus && ['paid', 'processing', 'completed'].includes(String(order.status || '')));
 
     if (!isPaid) {
       logger.debug('[OrderConfirmation] Purchase not tracked because order is not paid yet', {
@@ -229,6 +232,10 @@ export default function OrderConfirmation() {
     return null;
   }
 
+  const pending = pendingPhotos(order as Parameters<typeof pendingPhotos>[0]);
+  const bizum = bizumInstructions(order);
+  const buyer = order.shippingInfo as ShippingInfo & { fullName?: string };
+  const buyerName = buyer.fullName || [buyer.firstName, buyer.lastName].filter(Boolean).join(' ');
   const orderDate = new Date(order.date);
   const estimatedDelivery = new Date(orderDate);
   estimatedDelivery.setDate(estimatedDelivery.getDate() + 7);
@@ -298,15 +305,77 @@ export default function OrderConfirmation() {
             </svg>
           </div>
           <h1 className="text-4xl md:text-5xl font-black text-gray-800 mb-4">
-            ¡Pedido Confirmado! 🎉
+            {bizum ? 'Pedido recibido. Falta el pago' : '¡Pedido Confirmado! 🎉'}
           </h1>
           <p className="text-xl text-gray-600 mb-2">
-            Gracias por tu compra, <strong>{order.shippingInfo.firstName}</strong>
+            Gracias por tu compra, <strong>{buyerName.split(' ')[0]}</strong>
           </p>
           <p className="text-gray-500">
-            Te hemos enviado un email de confirmación a <strong>{order.shippingInfo.email}</strong>
+            {bizum
+              ? 'Te enviaremos estas instrucciones y los avisos del pedido a '
+              : 'Te enviaremos la confirmación y los avisos del pedido a '}
+            <strong>{order.shippingInfo.email}</strong>
           </p>
         </div>
+
+        {bizum && (
+          <section
+            aria-labelledby="bizum-payment"
+            className="bg-white border-2 border-gray-900 rounded-3xl p-6 md:p-8 mb-8"
+          >
+            <h2 id="bizum-payment" className="text-2xl font-black text-gray-800 mb-4">
+              Paga por Bizum
+            </h2>
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+              {[
+                ['Número', bizum.phone],
+                ['Importe', bizum.amount],
+                ['Concepto', bizum.concept],
+              ].map(([label, value]) => (
+                <div key={label} className="bg-gray-50 rounded-2xl p-4">
+                  <dt className="text-sm text-gray-600">{label}</dt>
+                  <dd className="text-xl font-black text-gray-900 select-all">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-gray-700">
+              Pon el concepto para que sepamos que es tu pedido. Empezaremos a prepararlo cuando
+              comprobemos el ingreso.
+            </p>
+          </section>
+        )}
+
+        {pending && (
+          <section
+            aria-labelledby="pending-photos"
+            className="bg-amber-50 border-2 border-amber-300 rounded-3xl p-6 md:p-8 mb-8"
+          >
+            <h2 id="pending-photos" className="text-2xl font-black text-gray-800 mb-3">
+              📷 Nos falta tu foto o diseño
+            </h2>
+            <p className="text-gray-700 mb-3">
+              Para empezar necesitamos {pending.count === 1 ? 'el archivo de' : 'los archivos de'}:
+            </p>
+            <ul className="list-disc pl-6 mb-4 text-gray-800 font-medium">
+              {pending.names.map((name, i) => (
+                <li key={i}>{name}</li>
+              ))}
+            </ul>
+            <p className="text-gray-700 mb-5">
+              Envíalo por WhatsApp. El mensaje ya lleva tu número de pedido; solo tienes que
+              adjuntar la imagen. En las figuras, mejor una foto de frente y otra de cuerpo entero,
+              con buena luz.
+            </p>
+            <a
+              href={pending.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block py-3 px-6 bg-gray-900 text-white rounded-2xl font-bold"
+            >
+              Enviar por WhatsApp
+            </a>
+          </section>
+        )}
 
         {/* Digital Products Section - Only show if order has digital products */}
         {hasDigitalProducts && (
@@ -404,10 +473,12 @@ export default function OrderConfirmation() {
               <div className="text-3xl mb-2">🚚</div>
               <div className="text-sm text-gray-600">Entrega Estimada</div>
               <div className="font-black text-green-600 text-lg">
-                {estimatedDelivery.toLocaleDateString('es-ES', {
-                  day: 'numeric',
-                  month: 'long',
-                })}
+                {bizum
+                  ? 'Tras el pago'
+                  : estimatedDelivery.toLocaleDateString('es-ES', {
+                      day: 'numeric',
+                      month: 'long',
+                    })}
               </div>
             </div>
           </div>
@@ -419,7 +490,12 @@ export default function OrderConfirmation() {
               <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-gray-200" />
 
               {[
-                { status: 'confirmed', label: 'Pedido Confirmado', icon: '✓', active: true },
+                {
+                  status: 'confirmed',
+                  label: bizum ? 'Pedido recibido' : 'Pedido Confirmado',
+                  icon: '✓',
+                  active: true,
+                },
                 { status: 'processing', label: 'En Producción', icon: '🔨', active: false },
                 { status: 'shipped', label: 'Enviado', icon: '📦', active: false },
                 { status: 'delivered', label: 'Entregado', icon: '🏠', active: false },
@@ -500,7 +576,7 @@ export default function OrderConfirmation() {
               </div>
             </div>
             <div className="flex justify-between text-2xl font-black text-gray-800 pt-4 border-t-2 border-gray-200">
-              <span>Total Pagado</span>
+              <span>{bizum ? 'Total a pagar' : 'Total Pagado'}</span>
               <span className="text-cyan-600">€{order.total.toFixed(2)}</span>
             </div>
           </div>
@@ -514,9 +590,7 @@ export default function OrderConfirmation() {
               Dirección de Envío
             </h3>
             <div className="space-y-1 text-gray-700">
-              <p className="font-bold">
-                {order.shippingInfo.firstName} {order.shippingInfo.lastName}
-              </p>
+              <p className="font-bold">{buyerName}</p>
               <p>{order.shippingInfo.address}</p>
               <p>
                 {order.shippingInfo.zipCode} {order.shippingInfo.city}, {order.shippingInfo.state}
@@ -533,6 +607,7 @@ export default function OrderConfirmation() {
             </h3>
             <p className="text-gray-700 font-medium">
               {order.paymentInfo.method === 'card' && '💳 Tarjeta de Crédito/Débito'}
+              {order.paymentInfo.method === 'bizum' && 'Bizum'}
               {order.paymentInfo.method === 'paypal' && '🅿️ PayPal'}
               {order.paymentInfo.method === 'transfer' && '🏦 Transferencia Bancaria'}
               {order.paymentInfo.method === 'cash' && '💵 Contra Reembolso'}
@@ -599,10 +674,14 @@ export default function OrderConfirmation() {
           <button
             type="button"
             onClick={handleDownloadInvoice}
-            disabled={downloadingInvoice}
-            className={`py-4 px-6 rounded-2xl font-bold text-lg text-center shadow-lg transition-all duration-300 ${downloadingInvoice ? 'bg-purple-400 cursor-not-allowed text-white' : 'bg-gradient-to-r from-purple-500 to-purple-600 text-white hover:shadow-2xl transform hover:scale-105'}`}
+            disabled={downloadingInvoice || !!bizum}
+            className={`py-4 px-6 rounded-2xl font-bold text-lg text-center shadow-lg transition-all duration-300 ${downloadingInvoice || bizum ? 'bg-purple-400 cursor-not-allowed text-white' : 'bg-gradient-to-r from-purple-500 to-purple-600 text-white hover:shadow-2xl transform hover:scale-105'}`}
           >
-            {downloadingInvoice ? 'Generando factura...' : '📄 Descargar Factura'}
+            {bizum
+              ? 'Factura disponible tras el pago'
+              : downloadingInvoice
+                ? 'Generando factura...'
+                : '📄 Descargar Factura'}
           </button>
           <a
             href="/"

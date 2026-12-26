@@ -359,6 +359,14 @@ export default function AdminOrderDetail() {
       setOrder({
         ...data.order,
         id,
+        paymentInfo: {
+          ...data.order.paymentInfo,
+          method: data.order.paymentInfo?.method || data.order.paymentMethod,
+        },
+        shippingInfo: data.order.shippingInfo && {
+          ...data.order.shippingInfo,
+          firstName: data.order.shippingInfo.firstName || data.order.shippingInfo.fullName,
+        },
         items: (data.order.items ?? []).map(
           (item: OrderItem & { productName?: string; unitPrice?: number }) => ({
             ...item,
@@ -414,6 +422,50 @@ export default function AdminOrderDetail() {
         'error',
         'No se pudo confirmar el cambio',
         'Recarga el pedido antes de reintentar.'
+      );
+    } finally {
+      setSavingStatus(false);
+    }
+  }
+
+  const canConfirmPayment =
+    !!order &&
+    !isTrial(order.id) &&
+    ['bizum', 'transfer', 'cash'].includes(order.paymentInfo?.method || '') &&
+    (order.paymentStatus || 'pending') === 'pending' &&
+    ['pending', 'processing', 'confirmed'].includes(order.status);
+  async function handleConfirmPayment(confirmed = false) {
+    if (!order || !orderId || !user || savingStatus) return;
+    if (!confirmed)
+      return ask({
+        title: 'Registrar pago recibido',
+        body: `Comprueba en tu cuenta que han llegado ${Number(order.total).toFixed(2).replace('.', ',')} € con el concepto ${orderId.slice(0, 8)}. El cliente recibirá el correo de confirmación.`,
+        label: 'Sí, lo he recibido',
+        run: () => void handleConfirmPayment(true),
+      });
+    setSavingStatus(true);
+    try {
+      const response = await fetch('/api/admin/confirm-payment', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + (await user.getIdToken()),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ orderId }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw Error(data.error);
+      await loadOrder(orderId);
+      showModal(
+        data.completed ? 'info' : 'warning',
+        'Pago registrado',
+        data.completed
+          ? 'El pedido ya se puede fabricar.'
+          : 'El pago está guardado, pero no se completaron los avisos. Escribe tú al cliente.'
+      );
+    } catch (error) {
+      notify.error(
+        (error instanceof Error && error.message) || 'No se pudo registrar el pago. Recarga.'
       );
     } finally {
       setSavingStatus(false);
@@ -606,7 +658,8 @@ export default function AdminOrderDetail() {
         body: JSON.stringify({ orderId, itemIndex, stage, previous: currentStage(item) }),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) throw Error();
+      if (!res.ok || !data.success)
+        return notify.error(data.error || 'No se pudo guardar la etapa.');
       setOrder(
         (old) =>
           old && {
@@ -989,9 +1042,10 @@ export default function AdminOrderDetail() {
               })
             }
           />
-          {!workflow(order).pickup && !['cancelled', 'canceled', 'refunded'].includes(order.status) && (
-            <ShippingTools key={order.id} order={order} uid={user?.uid} />
-          )}
+          {!workflow(order).pickup &&
+            !['cancelled', 'canceled', 'refunded'].includes(order.status) && (
+              <ShippingTools key={order.id} order={order} uid={user?.uid} />
+            )}
           {workflow(order).stage === 2 && (
             <Messages
               key="ready"
@@ -1334,6 +1388,7 @@ export default function AdminOrderDetail() {
                 </h2>
                 <p className="text-gray-700 font-medium">
                   {order.paymentInfo?.method === 'card' && 'Tarjeta'}
+                  {order.paymentInfo?.method === 'bizum' && 'Bizum'}
                   {order.paymentInfo?.method === 'paypal' && 'PayPal'}
                   {order.paymentInfo?.method === 'transfer' && 'Transferencia'}
                   {order.paymentInfo?.method === 'cash' && 'Contra Reembolso'}
@@ -1356,6 +1411,16 @@ export default function AdminOrderDetail() {
                         ? 'Pagado'
                         : 'Pendiente'}
                   </span>
+                  {canConfirmPayment && (
+                    <button
+                      type="button"
+                      disabled={savingStatus}
+                      onClick={() => void handleConfirmPayment()}
+                      className="mt-4 w-full px-4 py-3 bg-green-700 text-white rounded-xl font-bold hover:bg-green-800 disabled:opacity-60"
+                    >
+                      He recibido el pago
+                    </button>
+                  )}
                 </div>
               </div>
 

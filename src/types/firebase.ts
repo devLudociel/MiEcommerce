@@ -159,7 +159,7 @@ export interface BillingInfo {
 
 // CHECKOUT & ORDER: Payment information
 export interface PaymentInfo {
-  method: 'card' | 'paypal' | 'transfer' | 'cash';
+  method: 'card' | 'bizum' | 'paypal' | 'transfer' | 'cash';
   // Card data removed - handled securely by Stripe Elements (PCI-DSS compliant)
 }
 
@@ -383,6 +383,7 @@ export interface TrackingEvent {
 
 // ORDERS: Complete order data structure
 export interface OrderData {
+  analyticsConsent?: boolean;
   id?: string;
   userId?: string;
   items: OrderItem[];

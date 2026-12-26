@@ -4,10 +4,12 @@ import { Resend } from 'resend';
 import { getAdminDb } from '../../lib/firebase-admin';
 import {
   orderConfirmationTemplate,
+  bizumPaymentTemplate,
   orderStatusUpdateTemplate,
   orderShippingTemplate,
   newsletterWelcomeTemplate,
 } from '../../lib/emailTemplates';
+import { bizumInstructions } from '../../lib/orders/bizum';
 import type { OrderData } from '../../types/firebase';
 import { validateCSRF, createCSRFErrorResponse } from '../../lib/csrf';
 import {
@@ -26,17 +28,12 @@ const logger = {
   debug: (msg: string, data?: unknown) => console.log(`[DEBUG] ${msg}`, data ?? ''),
 };
 
-// Type for Resend API response
-interface ResendResponse {
-  data?: { id: string } | null;
-  id?: string;
-  error?: { message: string; name: string } | null;
-}
+import { acceptedEmailId } from '../../lib/email/acceptedEmailId';
 
 // SECURITY: Zod schema for input validation
 const sendEmailSchema = z.object({
   orderId: z.string().min(1).max(255).optional(),
-  type: z.enum(['confirmation', 'status-update', 'newsletter-welcome', 'tracking-update']),
+  type: z.enum(['confirmation', 'status-update', 'newsletter-welcome', 'tracking-update', 'bizum-payment']),
   newStatus: z.string().max(50).optional(),
   email: z.string().email().max(255).optional(),
   trackingNumber: z.string().max(100).optional(),
@@ -110,16 +107,14 @@ export const handleEmailRequest = async (request: Request) => {
       logger.info('📧 Enviando email de bienvenida');
 
       const response = await resend.emails.send({
-        from: import.meta.env.EMAIL_FROM || 'noreply@imprimearte.es',
+        from: import.meta.env.RESEND_FROM_EMAIL || import.meta.env.EMAIL_FROM || 'noreply@imprimearte.es',
         to: [email],
         subject: template.subject,
         html: template.html,
       });
 
-      logger.info('📧 Email de newsletter enviado correctamente');
-
-      const resendResponse = response as ResendResponse;
-      const emailId = resendResponse.data?.id ?? resendResponse.id;
+      const emailId = acceptedEmailId(response);
+      if (!emailId) return Response.json({ error: 'El proveedor no aceptó el correo.' }, { status: 502 });
       return new Response(JSON.stringify({ success: true, emailId }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -167,6 +162,10 @@ export const handleEmailRequest = async (request: Request) => {
       const t = orderConfirmationTemplate(order);
       subject = t.subject;
       html = t.html;
+    } else if (type === 'bizum-payment' && bizumInstructions(order)) {
+      const t = bizumPaymentTemplate(order);
+      subject = t.subject;
+      html = t.html;
     } else if (type === 'status-update' && newStatus) {
       const t = orderStatusUpdateTemplate(order, String(newStatus));
       subject = t.subject;
@@ -184,15 +183,14 @@ export const handleEmailRequest = async (request: Request) => {
 
     logger.info('📧 Enviando email a:', order.shippingInfo?.email);
     const response = await resend.emails.send({
-      from: import.meta.env.EMAIL_FROM || 'noreply@imprimearte.es',
+      from: import.meta.env.RESEND_FROM_EMAIL || import.meta.env.EMAIL_FROM || 'noreply@imprimearte.es',
       to: [order.shippingInfo?.email || ''],
       subject,
       html,
-    });
-    logger.info('📧 Email enviado correctamente:', response);
-
-    const resendResponse = response as ResendResponse;
-    const emailId = resendResponse.data?.id ?? resendResponse.id;
+    }, isInternalCall && (type === 'confirmation' || type === 'bizum-payment')
+      ? { idempotencyKey: type + '/' + order.id } : undefined);
+    const emailId = acceptedEmailId(response);
+    if (!emailId) return Response.json({ error: 'El proveedor no aceptó el correo.' }, { status: 502 });
     return new Response(JSON.stringify({ success: true, emailId }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },

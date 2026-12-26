@@ -118,8 +118,8 @@ export function trackBeginCheckout(items: AnalyticsItem[], value: number) {
     })),
     value
   );
-  FB.trackFBInitiateCheckout(items, value);
-  return trackedByGA4;
+  const trackedByMeta = FB.trackFBInitiateCheckout(items, value);
+  return trackedByGA4 || !!trackedByMeta;
 }
 
 /**
@@ -140,8 +140,8 @@ export function trackPurchase(order: {
       quantity: item.quantity ?? 1,
     })),
   });
-  FB.trackFBPurchase(order, order.id);
-  return trackedByGA4;
+  const trackedByMeta = FB.trackFBPurchase(order, order.id);
+  return trackedByGA4 || !!trackedByMeta;
 }
 
 /**

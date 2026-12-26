@@ -1,4 +1,5 @@
-import {acceptsShippingCoupon,deliverySummary} from '../../lib/deliveryRates';
+import { getAnalyticsConsent } from '../../lib/analytics/consent';
+import { acceptsShippingCoupon, deliverySummary } from '../../lib/deliveryRates';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useStore } from '@nanostores/react';
 import {
@@ -62,7 +63,7 @@ interface BillingInfo {
 }
 
 interface PaymentInfo {
-  method: 'card' | 'paypal' | 'transfer' | 'cash';
+  method: 'card' | 'bizum';
   // Card data removed - now handled securely by Stripe Elements
   // No card data in state = PCI-DSS compliant ✓
 }
@@ -503,9 +504,10 @@ export default function Checkout() {
   const couponDiscount = appliedCoupon?.discountAmount || 0;
   const bundleDiscount = bundleDiscounts.totalDiscount || 0;
 
-  const shippingCoupon=appliedCoupon?.freeShipping && acceptsShippingCoupon(selectedShippingQuote?.methodName);
-  const activeCoupon=appliedCoupon?.freeShipping&&!shippingCoupon?null:appliedCoupon;
-  const shippingCost=shippingCoupon?0:(selectedShippingQuote?.price??0);
+  const shippingCoupon =
+    appliedCoupon?.freeShipping && acceptsShippingCoupon(selectedShippingQuote?.methodName);
+  const activeCoupon = appliedCoupon?.freeShipping && !shippingCoupon ? null : appliedCoupon;
+  const shippingCost = shippingCoupon ? 0 : (selectedShippingQuote?.price ?? 0);
 
   // PERFORMANCE: Memoize tax calculation
   const taxInfo = useMemo(() => {
@@ -1016,7 +1018,7 @@ export default function Checkout() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify(orderData),
+        body: JSON.stringify({ ...orderData, analyticsConsent: getAnalyticsConsent() === 'granted' }),
       });
 
       if (!response.ok) {
@@ -1085,7 +1087,7 @@ export default function Checkout() {
         // El onSuccess del hook maneja el resto (notificación, carrito y redirección)
       } else {
         clearCheckoutToken();
-        notify.success('¡Pedido realizado con éxito!');
+        notify.success('Pedido recibido. Falta el pago por Bizum.');
         await clearCartAndStorage();
         setTimeout(() => {
           window.location.href = `/confirmacion?orderId=${newOrderId}`;
@@ -1696,25 +1698,23 @@ export default function Checkout() {
                   </div>
                 </label>
 
-                <label
-                  className="checkout-option"
-                  htmlFor="payment-transfer"
-                  aria-label="Transferencia Bancaria"
-                >
+                <label className="checkout-option" htmlFor="payment-bizum" aria-label="Bizum">
                   <input
-                    id="payment-transfer"
+                    id="payment-bizum"
                     type="radio"
                     name="paymentMethod"
-                    value="transfer"
-                    checked={paymentInfo.method === 'transfer'}
+                    value="bizum"
+                    checked={paymentInfo.method === 'bizum'}
                     onChange={(e) =>
-                      setPaymentInfo({ ...paymentInfo, method: e.target.value as 'transfer' })
+                      setPaymentInfo({ ...paymentInfo, method: e.target.value as 'bizum' })
                     }
                     className="w-5 h-5 text-[#bd1454] focus:ring-2 focus:ring-[#bd1454]"
                   />
                   <div className="flex-1">
-                    <span className="font-medium text-gray-900">Transferencia bancaria</span>
-                    <div className="text-sm text-gray-500 mt-1">Enviaremos los datos por email</div>
+                    <span className="font-medium text-gray-900">Bizum</span>
+                    <div className="text-sm text-gray-500 mt-1">
+                      Te damos el número al hacer el pedido. Lo preparamos cuando recibamos el pago.
+                    </div>
                   </div>
                 </label>
               </div>
@@ -1855,7 +1855,11 @@ export default function Checkout() {
                       <div className="font-medium text-green-800 text-sm">
                         Cupón: {appliedCoupon.code}
                       </div>
-                      <div className="text-xs text-green-600">{appliedCoupon.freeShipping?'Válido solo para envíos con Correos.':appliedCoupon.description}</div>
+                      <div className="text-xs text-green-600">
+                        {appliedCoupon.freeShipping
+                          ? 'Válido solo para envíos con Correos.'
+                          : appliedCoupon.description}
+                      </div>
                     </div>
                     <button
                       onClick={handleRemoveCoupon}

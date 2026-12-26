@@ -1,10 +1,61 @@
 // src/lib/emailTemplates.ts
 import type { OrderData } from './firebase';
+import { bizumInstructions } from './orders/bizum';
+import { pendingPhotos } from './orders/pendingPhotos';
+import { escapeHtml } from './utils/sanitize';
 import {
   generateDesignPreviewHTML,
   generateConfiguratorPreviewHTML,
   generateCustomizationSummary,
 } from './email/designPreview';
+
+/** La compra guarda `fullName`; los pedidos antiguos, nombre y apellidos por separado. */
+function customer(order: OrderData) {
+  const info = (order.shippingInfo ?? {}) as Partial<
+    Record<'fullName' | 'firstName' | 'lastName', string>
+  >;
+  // Se escapan solo los signos que abren etiquetas o entidades: el texto va siempre como contenido.
+  const safe = (value: string) =>
+    value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const full = info.fullName || [info.firstName, info.lastName].filter(Boolean).join(' ');
+  return { full: safe(full), first: safe(info.firstName || full.split(' ')[0] || '') };
+}
+
+/** Instrucciones de pago de un pedido por Bizum que aún no se ha cobrado. */
+export function bizumPaymentTemplate(order: OrderData): { subject: string; html: string } {
+  const pay = bizumInstructions(order);
+  const pending = pendingPhotos(order as Parameters<typeof pendingPhotos>[0]);
+  return {
+    subject: `Paga tu pedido #${order.id?.slice(0, 8)} por Bizum - ImprimeArte`,
+    html: `
+      <!DOCTYPE html>
+      <html lang="es">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 24px; background-color: #f3f4f6; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; color: #19181d;">
+        <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; padding: 32px; line-height: 1.6;">
+          <h1 style="font-size: 26px; margin: 0 0 12px 0;">Hemos recibido tu pedido</h1>
+          <p>Hola ${customer(order).first}. Para empezar a prepararlo solo falta el pago por Bizum:</p>
+          <div style="background-color: #fff1c9; border-radius: 12px; padding: 20px; margin: 20px 0;">
+            <p style="margin: 0 0 8px 0;">Número: <strong>${pay?.phone}</strong></p>
+            <p style="margin: 0 0 8px 0;">Importe: <strong>${pay?.amount}</strong></p>
+            <p style="margin: 0;">Concepto: <strong>${pay?.concept}</strong></p>
+          </div>
+          <p>Cuando comprobemos el ingreso te avisaremos por correo y nos pondremos con él.</p>
+          ${
+            pending
+              ? `<p>También nos falta la foto o el diseño. <a href="${pending.url}" style="color: #bd1454;">Envíalo por WhatsApp</a>.</p>`
+              : ''
+          }
+          <p style="color: #64748b; font-size: 14px;">¿Dudas? Escríbenos a info@imprimearte.es o por WhatsApp al 645 341 452.</p>
+        </div>
+      </body>
+      </html>
+    `,
+  };
+}
 
 /**
  * Plantilla de email de confirmación de pedido
@@ -13,6 +64,7 @@ export function orderConfirmationTemplate(order: OrderData): { subject: string; 
   const orderDate = order.createdAt?.toDate ? order.createdAt.toDate() : new Date();
   const estimatedDelivery = new Date(orderDate);
   estimatedDelivery.setDate(estimatedDelivery.getDate() + 7);
+  const pending = pendingPhotos(order as Parameters<typeof pendingPhotos>[0]);
 
   return {
     subject: `✅ Pedido Confirmado #${order.id?.slice(0, 8)} - ImprimeArte`,
@@ -34,7 +86,7 @@ export function orderConfirmationTemplate(order: OrderData): { subject: string; 
                 <tr>
                   <td style="background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%); padding: 40px; text-align: center;">
                     <h1 style="color: #ffffff; margin: 0; font-size: 32px; font-weight: bold;">¡Pedido Confirmado! 🎉</h1>
-                    <p style="color: #ffffff; margin: 10px 0 0 0; font-size: 16px;">Gracias por tu compra, ${order.shippingInfo.firstName}</p>
+                    <p style="color: #ffffff; margin: 10px 0 0 0; font-size: 16px;">Gracias por tu compra, ${customer(order).first}</p>
                   </td>
                 </tr>
 
@@ -63,6 +115,24 @@ export function orderConfirmationTemplate(order: OrderData): { subject: string; 
                         </td>
                       </tr>
                     </table>
+
+                    ${
+                      pending
+                        ? `
+                    <!-- Fotos pendientes -->
+                    <div style="margin-bottom: 30px; padding: 20px; background-color: #fff1c9; border-radius: 8px; color: #19181d;">
+                      <h2 style="font-size: 18px; margin: 0 0 10px 0;">📷 Nos falta tu foto o diseño</h2>
+                      <p style="margin: 0 0 10px 0; line-height: 1.6;">
+                        Para empezar necesitamos la foto o el diseño de: <strong>${escapeHtml(pending.names.join(', '))}</strong>.
+                        Envíalo por WhatsApp con tu número de pedido: <strong>${order.id}</strong>.
+                      </p>
+                      <a href="${pending.url}" style="display: inline-block; padding: 12px 24px; background-color: #19181d; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: bold;">
+                        Enviar por WhatsApp
+                      </a>
+                    </div>
+                    `
+                        : ''
+                    }
 
                     <!-- Productos -->
                     <h2 style="font-size: 20px; font-weight: bold; color: #1e293b; margin-bottom: 15px;">Productos</h2>
@@ -126,7 +196,7 @@ export function orderConfirmationTemplate(order: OrderData): { subject: string; 
                     <div style="margin-top: 30px; padding: 20px; background-color: #f8fafc; border-radius: 8px;">
                       <h3 style="font-size: 16px; font-weight: bold; color: #1e293b; margin-bottom: 10px;">📍 Dirección de Envío</h3>
                       <p style="margin: 5px 0; color: #64748b; line-height: 1.6;">
-                        <strong>${order.shippingInfo.firstName} ${order.shippingInfo.lastName}</strong><br>
+                        <strong>${customer(order).full}</strong><br>
                         ${order.shippingInfo.address}<br>
                         ${order.shippingInfo.zipCode} ${order.shippingInfo.city}, ${order.shippingInfo.state}<br>
                         ${order.shippingInfo.country}<br>
@@ -256,7 +326,7 @@ export function orderStatusUpdateTemplate(
                 <tr>
                   <td style="padding: 40px;">
                     <p style="font-size: 16px; color: #1e293b; line-height: 1.6; margin-bottom: 20px;">
-                      Hola <strong>${order.shippingInfo.firstName}</strong>,
+                      Hola <strong>${customer(order).first}</strong>,
                     </p>
                     <p style="font-size: 16px; color: #1e293b; line-height: 1.6; margin-bottom: 30px;">
                       ${status.message}

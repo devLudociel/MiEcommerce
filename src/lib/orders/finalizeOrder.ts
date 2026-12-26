@@ -1,3 +1,4 @@
+import { internalHeaders } from '../internalRequest';
 import type { Firestore } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { createScopedLogger } from '../utils/apiLogger';
@@ -409,10 +410,7 @@ export async function finalizeOrder({
       const internalSecret = import.meta.env.INTERNAL_API_SECRET || '';
       const emailResponse = await fetch(new URL('/api/send-email', requestUrl).toString(), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(internalSecret && { 'X-Internal-Secret': internalSecret }),
-        },
+        headers: internalHeaders(requestUrl, internalSecret),
         body: JSON.stringify({
           orderId,
           type: 'confirmation',

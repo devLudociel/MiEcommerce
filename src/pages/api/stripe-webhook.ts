@@ -227,18 +227,6 @@ export const POST: APIRoute = async ({ request }) => {
         });
       }
 
-      try {
-        const orderForCapi = (freshOrderData || orderData) as OrderData;
-        await sendMetaPurchaseEvent({
-          order: orderForCapi,
-          orderId,
-          eventId: orderId,
-          testEventCode: import.meta.env.META_CONVERSIONS_API_TEST_EVENT_CODE,
-        });
-      } catch (capiError) {
-        logger.warn('[Stripe Webhook] Meta CAPI failed', { orderId, error: capiError });
-      }
-
       const nextStatus =
         freshOrderData?.status === 'pending' ? 'processing' : freshOrderData?.status || 'processing';
 
@@ -255,6 +243,18 @@ export const POST: APIRoute = async ({ request }) => {
         },
         { merge: true }
       );
+
+      try {
+        const orderForCapi = (freshOrderData || orderData) as OrderData;
+        await sendMetaPurchaseEvent({
+          order: { ...orderForCapi, paymentStatus: 'paid' },
+          orderId,
+          eventId: orderId,
+          testEventCode: import.meta.env.META_CONVERSIONS_API_TEST_EVENT_CODE,
+        });
+      } catch (capiError) {
+        logger.warn('[Stripe Webhook] Meta CAPI failed', { orderId, error: capiError });
+      }
 
       // Trigger n8n: WhatsApp order confirmation
       const n8nWebhookUrl = import.meta.env.N8N_ORDER_NOTIFICATION_WEBHOOK_URL as string | undefined;

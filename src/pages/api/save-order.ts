@@ -10,6 +10,7 @@ import {
 import { validateCSRF, createCSRFErrorResponse } from '../../lib/csrf';
 import { verifyAuthToken } from '../../lib/auth/authHelpers';
 import { createScopedLogger } from '../../lib/utils/apiLogger';
+import { internalHeaders } from '../../lib/internalRequest';
 import { calculateOrderPricing } from '../../lib/orders/pricing';
 import { reserveStockForOrderTx } from '../../lib/orders/stock';
 import type { StockReservationItem } from '../../lib/orders/stock';
@@ -103,7 +104,8 @@ const orderDataSchema = z.object({
   // SECURITY FIX: userId is set server-side from auth token, NOT from client
   // userId: removed - will be set from authenticated user
   customerEmail: z.string().email().optional(),
-  paymentMethod: z.enum(['card', 'transfer', 'cash', 'paypal']).default('card'),
+  analyticsConsent: z.boolean().default(false),
+  paymentMethod: z.enum(['card', 'bizum']).default('card'),
   couponCode: z.string().optional(),
   couponId: z.string().optional(),
   usedWallet: z.boolean().optional(),
@@ -296,6 +298,7 @@ export const POST: APIRoute = async ({ request }) => {
       checkoutId,
       items: itemsForDoc,
       shippingInfo: orderData.shippingInfo,
+      analyticsConsent: orderData.analyticsConsent,
       paymentMethod: orderData.paymentMethod,
       // SECURITY FIX: userId viene del servidor, no del cliente
       userId: secureUserId,
@@ -344,7 +347,10 @@ export const POST: APIRoute = async ({ request }) => {
       baseOrderPayload.notes = orderData.notes;
     }
 
-    const expiresAt = Timestamp.fromMillis(Date.now() + 15 * 60 * 1000);
+    const expiresAt = Timestamp.fromMillis(
+      // El Bizum lo comprueba el taller: se reserva dos días en lugar de quince minutos.
+      Date.now() + (orderData.paymentMethod === 'bizum' ? 48 * 60 : 15) * 60 * 1000
+    );
 
     const checkoutIndexRef = adminDb.collection('orders_by_checkout').doc(checkoutId);
 
@@ -463,6 +469,20 @@ export const POST: APIRoute = async ({ request }) => {
         );
       } catch {
         // Non-critical: don't fail the order if cart update fails
+      }
+    }
+
+    if (txResult.kind === 'created' && orderData.paymentMethod === 'bizum') {
+      try {
+        const mail = await fetch(new URL('/api/send-email', request.url).toString(), {
+          method: 'POST',
+          headers: internalHeaders(request.url, import.meta.env.INTERNAL_API_SECRET || ''),
+          body: JSON.stringify({ orderId, type: 'bizum-payment' }),
+        });
+        if (!mail.ok) logger.warn('[save-order] Bizum instructions not sent', { orderId });
+      } catch {
+        // La página de confirmación muestra los mismos datos.
+        logger.warn('[save-order] Bizum instructions not sent', { orderId });
       }
     }
 

@@ -1,3 +1,4 @@
+import { trackFBContact } from '../../lib/analytics/facebookPixel';
 // src/components/analytics/CookieConsent.tsx
 import { useEffect, useState } from 'react';
 import { getAnalyticsConsent, setAnalyticsConsent } from '../../lib/analytics/consent';
@@ -8,6 +9,15 @@ export default function CookieConsent() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     setVisible(getAnalyticsConsent() === 'unset');
+    if (location.pathname.startsWith('/admin')) return;
+    const onContact = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (link instanceof HTMLAnchorElement && ['wa.me', 'api.whatsapp.com', 'web.whatsapp.com'].includes(link.hostname)) {
+        trackFBContact({ content_name: 'WhatsApp' });
+      }
+    };
+    document.addEventListener('click', onContact, true);
+    return () => document.removeEventListener('click', onContact, true);
   }, []);
 
   if (!visible) return null;

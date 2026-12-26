@@ -1,3 +1,4 @@
+import { getAnalyticsConsent } from './consent';
 // src/lib/analytics/facebookPixel.ts
 
 /**
@@ -73,7 +74,7 @@ declare global {
 }
 
 function hasFbq(): boolean {
-  return typeof window !== 'undefined' && typeof window.fbq === 'function';
+  return typeof window !== 'undefined' && typeof window.fbq === 'function' && getAnalyticsConsent() === 'granted';
 }
 
 function toNonEmptyString(value: unknown): string | null {
@@ -301,6 +302,7 @@ export function trackFBInitiateCheckout(items: AnalyticsItem[], value: number) {
   });
 
   console.log('[FB Pixel] Initiate checkout:', checkoutValue || value);
+  return true;
 }
 
 /**
@@ -332,6 +334,7 @@ export function trackFBPurchase(
   }
 
   console.log('[FB Pixel] Purchase:', order.id, order.total);
+  return true;
 }
 
 /**

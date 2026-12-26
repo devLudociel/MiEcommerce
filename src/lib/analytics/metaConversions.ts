@@ -5,7 +5,7 @@ import { createScopedLogger } from '../utils/apiLogger';
 
 const logger = createScopedLogger('meta-capi');
 
-const META_API_VERSION = 'v19.0';
+const META_API_VERSION = 'v25.0';
 const DEFAULT_CURRENCY = 'EUR';
 
 type StringMap = Record<string, string>;
@@ -82,13 +82,14 @@ function buildUserData(order: OrderData, orderId: string): StringMap | null {
   const userData: StringMap = {};
 
   addHashedField(userData, 'em', shipping.email);
-  addHashedField(userData, 'ph', shipping.phone, { digitsOnly: true });
+  const digits = shipping.phone?.replace(/\D/g, '') || '';
+  addHashedField(userData, 'ph', digits.length === 9 ? '34' + digits : digits.replace(/^00/, ''));
   addHashedField(userData, 'fn', shipping.firstName);
   addHashedField(userData, 'ln', shipping.lastName);
   addHashedField(userData, 'ct', shipping.city);
   addHashedField(userData, 'st', shipping.state);
   addHashedField(userData, 'zp', shipping.zipCode, { digitsOnly: true });
-  addHashedField(userData, 'country', shipping.country);
+  addHashedField(userData, 'country', shipping.country === 'España' ? 'es' : shipping.country);
 
   const externalIdSource = order.userId || orderId;
   addHashedField(userData, 'external_id', externalIdSource);
@@ -102,6 +103,7 @@ export async function sendMetaPurchaseEvent(params: {
   eventId?: string;
   testEventCode?: string;
 }) {
+  if (params.order.analyticsConsent !== true || params.order.paymentStatus !== 'paid') return;
   const pixelId = import.meta.env.PUBLIC_FACEBOOK_PIXEL_ID;
   const accessToken = import.meta.env.META_CONVERSIONS_API_TOKEN;
 
@@ -132,6 +134,7 @@ export async function sendMetaPurchaseEvent(params: {
     event_time: Math.floor(Date.now() / 1000),
     event_id: eventId,
     action_source: 'website',
+    event_source_url: 'https://imprimearte.es/checkout',
     user_data: userData,
     custom_data: {
       currency: DEFAULT_CURRENCY,
@@ -169,7 +172,7 @@ export async function sendMetaPurchaseEvent(params: {
     if (!response.ok) {
       logger.warn('[Meta CAPI] Request failed', {
         status: response.status,
-        body,
+        code: body?.error?.code,
         orderId,
       });
       return;

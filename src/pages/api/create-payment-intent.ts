@@ -142,6 +142,9 @@ export const POST: APIRoute = async ({ request }) => {
       }
     }
 
+    if (orderData.paymentMethod === 'bizum' || orderData.paymentInfo?.method === 'bizum') {
+      return Response.json({ error: 'Este pedido se paga por Bizum.' }, { status: 409 });
+    }
     const orderStatus = String(orderData?.status || 'pending').toLowerCase();
     const paymentStatus = String(orderData?.paymentStatus || 'pending').toLowerCase();
 

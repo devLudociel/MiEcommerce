@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { designReminderTemplate } from '../emailTemplates';
+import {
+  designReminderTemplate,
+  orderConfirmationTemplate,
+  bizumPaymentTemplate,
+} from '../emailTemplates';
 import type { OrderData } from '../../types/firebase';
 
 function buildOrder(overrides: Partial<OrderData> = {}): OrderData {
@@ -66,5 +70,54 @@ describe('designReminderTemplate', () => {
     const { html } = designReminderTemplate(buildOrder(), [{ name: 'Sudadera', quantity: 1 }]);
 
     expect(html).toContain('pedidos@imprimearte.es');
+  });
+});
+
+describe('orderConfirmationTemplate', () => {
+  it('explica cómo enviar la foto cuando falta', () => {
+    const items = [
+      { name: 'MINIYO', price: 44.9, quantity: 1, customization: { designMode: 'send-later' } },
+    ] as unknown as OrderData['items'];
+    const { html } = orderConfirmationTemplate(buildOrder({ items }));
+
+    expect(html).toContain('https://wa.me/34645341452');
+    expect(html).toContain('ABCDEFGH123456');
+    expect(html).toContain('Nos falta tu foto o diseño');
+  });
+
+  it('no pide fotos si no falta ninguna', () => {
+    expect(orderConfirmationTemplate(buildOrder()).html).not.toContain('Nos falta');
+  });
+});
+
+describe('datos reales del pedido', () => {
+  const shippingInfo = {
+    ...buildOrder().shippingInfo,
+    firstName: undefined,
+    lastName: undefined,
+    fullName: 'Laura Pérez',
+  } as unknown as OrderData['shippingInfo'];
+
+  it('saluda con el nombre que guarda la compra', () => {
+    const { html } = orderConfirmationTemplate(buildOrder({ shippingInfo }));
+
+    expect(html).toContain('Gracias por tu compra, Laura');
+    expect(html).not.toContain('undefined');
+  });
+
+  it('explica cómo pagar por Bizum sin dar el pedido por confirmado', () => {
+    const order = buildOrder({
+      shippingInfo,
+      paymentStatus: 'pending',
+      status: 'pending',
+      ...({ paymentMethod: 'bizum' } as object),
+    });
+    const { subject, html } = bizumPaymentTemplate(order);
+
+    expect(html).toContain('643 037 152');
+    expect(html).toContain('25,00 €');
+    expect(html).toContain('ABCDEFGH');
+    expect(subject + html).not.toMatch(/confirmado/i);
+    expect(html).not.toContain('undefined');
   });
 });
