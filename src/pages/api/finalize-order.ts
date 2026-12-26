@@ -1,3 +1,5 @@
+import { sendMetaPurchaseEvent } from '../../lib/analytics/metaConversions';
+import type { OrderData } from '../../types/firebase';
 // src/pages/api/finalize-order.ts
 import type { APIRoute } from 'astro';
 import Stripe from 'stripe';
@@ -148,6 +150,17 @@ export const POST: APIRoute = async ({ request }) => {
       isAdmin: authResult.isAdmin,
     });
 
+    if (['paid', 'completed'].includes(orderData.paymentStatus)) {
+      return Response.json({ success: true });
+    }
+    if (orderData.paymentMethod === 'bizum' || orderData.paymentIntentId !== paymentIntentId ||
+        Number(orderData.totalCents) !== paymentIntent.amount ||
+        String(orderData.paymentCurrency || orderData.currency || 'eur').toLowerCase() !== paymentIntent.currency ||
+        !['pending', 'reserved'].includes(orderData.status) || orderData.stockReservationStatus === 'expired' ||
+        (orderData.stockReservationStatus === 'reserved' && orderData.stockReservationExpiresAt?.toMillis?.() < Date.now())) {
+      return Response.json({ error: 'El cobro requiere revisión.' }, { status: 409 });
+    }
+
     // Execute post-payment actions (idempotent)
     try {
       await finalizeOrder({
@@ -173,11 +186,17 @@ export const POST: APIRoute = async ({ request }) => {
     await orderRef.set(
       {
         paymentStatus: 'paid',
+        ...(orderData.stockReservationStatus === 'reserved'
+          ? { stockReservationStatus: 'captured', stockCapturedAt: new Date() } : {}),
         status: orderData?.status === 'pending' ? 'processing' : orderData?.status || 'processing',
         updatedAt: new Date(),
       },
       { merge: true }
     );
+
+    // El navegador puede confirmar antes que el webhook. Ambos comparten el ID.
+    await sendMetaPurchaseEvent({ order: { ...orderData, paymentStatus: 'paid' } as OrderData, orderId, eventId: orderId })
+      .catch(() => logger.warn('[finalize-order] Meta no disponible', { orderId }));
 
     return new Response(
       JSON.stringify({
