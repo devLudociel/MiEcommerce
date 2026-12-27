@@ -44,7 +44,7 @@ const groups = [
 
       [
         '¿Necesito una cuenta para comprar?',
-        'Puedes comprar como invitado. Si tienes cuenta, consulta los pedidos asociados en tu historial. Para un pedido como invitado, escríbenos con tu referencia.',
+        'Puedes comprar como invitado. Si tienes cuenta, consulta los pedidos asociados en tu historial. Si compras como invitado, abre el enlace privado de seguimiento que recibirás por correo. Si no lo encuentras, escríbenos con tu referencia.',
         '/contacto',
         'Hablar con el taller',
       ],

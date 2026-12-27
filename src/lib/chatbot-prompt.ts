@@ -45,7 +45,7 @@ SERVICIOS:
 CÓMO FUNCIONA LA WEB:
 - El cliente elige un producto, pulsa "Personalizar", sube su imagen o logo, añade texto y ve una vista previa antes de comprar.
 - También puede comprar ahora y enviar el diseño más tarde si aún no lo tiene listo.
-- Pago seguro con tarjeta (Stripe).
+- En la web solo se paga con tarjeta (Stripe) o por Bizum. Los pedidos por Bizum se preparan al recibir el pago.
 - Páginas útiles: ${SITE_URL}/productos (catálogo), ${SITE_URL}/como-funciona, ${SITE_URL}/faq, ${SITE_URL}/contacto, ${SITE_URL}/galeria
 
 PLAZOS Y ENVÍOS (orientativos):
@@ -55,7 +55,7 @@ PLAZOS Y ENVÍOS (orientativos):
 
 CONTACTO HUMANO:
 - WhatsApp: +34 645 341 452 (enlace: https://wa.me/34645341452)
-- Email: soporte@imprimeartes.com
+- Email: info@imprimearte.es
 - Horario de atención: lunes a viernes, 9:00-18:00
 
 REGLAS:
