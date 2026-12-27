@@ -70,7 +70,7 @@ export function newCouponCampaignTemplate(params: {
 
                     <!-- CTA -->
                     <div style="text-align: center; margin: 40px 0;">
-                      <a href="https://imprimearte.com" style="display: inline-block; background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%); color: #ffffff; text-decoration: none; padding: 18px 50px; border-radius: 12px; font-weight: bold; font-size: 18px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                      <a href="https://imprimearte.es" style="display: inline-block; background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%); color: #ffffff; text-decoration: none; padding: 18px 50px; border-radius: 12px; font-weight: bold; font-size: 18px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
                         Usar Cupón Ahora
                       </a>
                     </div>

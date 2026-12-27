@@ -50,7 +50,7 @@ const groups = [
       ],
       [
         '¿Cómo puedo pagar?',
-        'Al finalizar la compra puedes elegir tarjeta o transferencia. Verás el total cuando completes el destino y elijas la entrega.',
+        'Al finalizar la compra puedes elegir tarjeta o Bizum. Verás el total cuando completes el destino y elijas la entrega.',
         '/cart',
         'Revisar carrito',
       ],

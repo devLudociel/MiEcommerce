@@ -151,9 +151,7 @@ export default function TerminosCondicionesComponent() {
           </p>
           <ul className="list-disc ml-6 space-y-2">
             <li>Tarjeta de crédito/débito (Visa, Mastercard, American Express)</li>
-            <li>PayPal</li>
-            <li>Transferencia bancaria (para pedidos superiores a 200€)</li>
-            <li>Contra reembolso (coste adicional de 3.50€)</li>
+            <li>Bizum</li>
           </ul>
           <p>
             <strong>ImprimeArte se reserva el derecho de:</strong>

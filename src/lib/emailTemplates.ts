@@ -463,14 +463,14 @@ export function newsletterWelcomeTemplate(email: string): { subject: string; htm
 
                     <!-- CTA Button -->
                     <div style="text-align: center; margin: 30px 0;">
-                      <a href="https://imprimearte.com" style="display: inline-block; background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%); color: #ffffff; text-decoration: none; padding: 16px 40px; border-radius: 12px; font-weight: bold; font-size: 16px;">
+                      <a href="https://imprimearte.es" style="display: inline-block; background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%); color: #ffffff; text-decoration: none; padding: 16px 40px; border-radius: 12px; font-weight: bold; font-size: 16px;">
                         Explorar Productos
                       </a>
                     </div>
 
                     <p style="font-size: 14px; color: #64748b; line-height: 1.6; margin-top: 30px; text-align: center;">
                       ¿No quieres recibir estos emails?
-                      <a href="https://imprimearte.com/unsubscribe?email=${encodeURIComponent(email)}" style="color: #0891b2; text-decoration: underline;">
+                      <a href="mailto:info@imprimearte.es?subject=Baja%20del%20bolet%C3%ADn" style="color: #0891b2; text-decoration: underline;">
                         Darse de baja
                       </a>
                     </p>
