@@ -142,70 +142,8 @@ export const handleEmailRequest = async (request: Request) => {
       });
     }
 
-    // Obtener pedido con Admin SDK
-    const adminDb = getAdminDb();
-    const orderSnap = await adminDb.collection('orders').doc(String(orderId)).get();
-    if (!orderSnap.exists) {
-      return new Response(JSON.stringify({ error: 'Pedido no encontrado' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-    const orderData = orderSnap.data();
-    const order: OrderData = {
-      id: orderSnap.id,
-      ...orderData,
-    } as OrderData;
-
-    let subject = '';
-    let html = '';
-    if (type === 'confirmation') {
-      const t = orderConfirmationTemplate(order);
-      subject = t.subject;
-      html = t.html;
-    } else if (type === 'bizum-payment' && bizumInstructions(order)) {
-      const t = bizumPaymentTemplate(order);
-      subject = t.subject;
-      html = t.html;
-    } else if (type === 'status-update' && newStatus) {
-      const t = orderStatusUpdateTemplate(order, String(newStatus));
-      subject = t.subject;
-      html = t.html;
-    } else if (type === 'tracking-update' && trackingNumber && carrier) {
-      const t = orderShippingTemplate(order, trackingNumber, carrier, trackingUrl);
-      subject = t.subject;
-      html = t.html;
-    } else {
-      return new Response(JSON.stringify({ error: 'Tipo de email inválido' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    if (!order.userId || order.userId === 'guest') {
-      // Keep the content stable for retries using the same Resend idempotency key.
-      const created = orderData?.createdAt;
-      const timestamp = created instanceof Date ? created.getTime() : created?.toMillis?.();
-      const initial = type === 'confirmation' || type === 'bizum-payment';
-      const issued = initial && Number.isFinite(timestamp) && timestamp > Date.now() - 86400000
-        ? Math.floor(timestamp) : Date.now();
-      const link = guestLink(orderSnap.id, INTERNAL_API_SECRET, new URL(request.url).origin, issued);
-      if (link) html = addGuestButton(html, link);
-      else logger.warn('Seguimiento de invitado sin configurar');
-    }
-    const response = await resend.emails.send({
-      from: import.meta.env.RESEND_FROM_EMAIL || import.meta.env.EMAIL_FROM || 'noreply@imprimearte.es',
-      to: [order.shippingInfo?.email || ''],
-      subject,
-      html,
-    }, isInternalCall && (type === 'confirmation' || type === 'bizum-payment')
-      ? { idempotencyKey: type + '/' + order.id } : undefined);
-    const emailId = acceptedEmailId(response);
-    if (!emailId) return Response.json({ error: 'El proveedor no aceptó el correo.' }, { status: 502 });
-    return new Response(JSON.stringify({ success: true, emailId }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return await sendOrderEmail({ orderId, type, newStatus, trackingNumber, carrier, trackingUrl },
+      Boolean(isInternalCall), new URL(request.url).origin);
   } catch (error: unknown) {
     logger.error('❌ Error enviando email:', error);
     // SECURITY FIX: Don't expose error details in production
@@ -219,3 +157,80 @@ export const handleEmailRequest = async (request: Request) => {
     );
   }
 };
+
+// Solo desde el servidor, después de guardar el pedido o de confirmar el pago.
+// El destinatario y los importes se leen siempre del pedido guardado.
+export function sendPurchaseEmail(orderId: string, type: 'bizum-payment' | 'confirmation') {
+  return sendOrderEmail({ orderId, type }, true, 'https://imprimearte.es');
+}
+
+async function sendOrderEmail(
+  { orderId, type, newStatus, trackingNumber, carrier, trackingUrl }: z.infer<typeof sendEmailSchema> & { orderId: string },
+  isInternalCall: boolean,
+  origin: string
+) {
+  // Obtener pedido con Admin SDK
+  const adminDb = getAdminDb();
+  const orderSnap = await adminDb.collection('orders').doc(String(orderId)).get();
+  if (!orderSnap.exists) {
+    return new Response(JSON.stringify({ error: 'Pedido no encontrado' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  const orderData = orderSnap.data();
+  const order: OrderData = {
+    id: orderSnap.id,
+    ...orderData,
+  } as OrderData;
+
+  let subject = '';
+  let html = '';
+  if (type === 'confirmation') {
+    const t = orderConfirmationTemplate(order);
+    subject = t.subject;
+    html = t.html;
+  } else if (type === 'bizum-payment' && bizumInstructions(order)) {
+    const t = bizumPaymentTemplate(order);
+    subject = t.subject;
+    html = t.html;
+  } else if (type === 'status-update' && newStatus) {
+    const t = orderStatusUpdateTemplate(order, String(newStatus));
+    subject = t.subject;
+    html = t.html;
+  } else if (type === 'tracking-update' && trackingNumber && carrier) {
+    const t = orderShippingTemplate(order, trackingNumber, carrier, trackingUrl);
+    subject = t.subject;
+    html = t.html;
+  } else {
+    return new Response(JSON.stringify({ error: 'Tipo de email inválido' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (!order.userId || order.userId === 'guest') {
+    // Keep the content stable for retries using the same Resend idempotency key.
+    const created = orderData?.createdAt;
+    const timestamp = created instanceof Date ? created.getTime() : created?.toMillis?.();
+    const initial = type === 'confirmation' || type === 'bizum-payment';
+    const issued = initial && Number.isFinite(timestamp) && timestamp > Date.now() - 86400000
+      ? Math.floor(timestamp) : Date.now();
+    const link = guestLink(orderSnap.id, INTERNAL_API_SECRET, origin, issued);
+    if (link) html = addGuestButton(html, link);
+    else logger.warn('Seguimiento de invitado sin configurar');
+  }
+  const response = await resend.emails.send({
+    from: import.meta.env.RESEND_FROM_EMAIL || import.meta.env.EMAIL_FROM || 'noreply@imprimearte.es',
+    to: [order.shippingInfo?.email || ''],
+    subject,
+    html,
+  }, isInternalCall && (type === 'confirmation' || type === 'bizum-payment')
+    ? { idempotencyKey: type + '/' + order.id } : undefined);
+  const emailId = acceptedEmailId(response);
+  if (!emailId) return Response.json({ error: 'El proveedor no aceptó el correo.' }, { status: 502 });
+  return new Response(JSON.stringify({ success: true, emailId }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}

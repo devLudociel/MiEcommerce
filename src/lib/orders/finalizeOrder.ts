@@ -1,4 +1,3 @@
-import { internalHeaders } from '../internalRequest';
 import type { Firestore } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { createScopedLogger } from '../utils/apiLogger';
@@ -406,16 +405,8 @@ export async function finalizeOrder({
   if (requestUrl) {
     try {
       logger.debug('[finalizeOrder] Sending confirmation email', { orderId });
-      // SECURITY FIX: Use internal API secret for server-to-server call
-      const internalSecret = import.meta.env.INTERNAL_API_SECRET || '';
-      const emailResponse = await fetch(new URL('/api/send-email', requestUrl).toString(), {
-        method: 'POST',
-        headers: internalHeaders(requestUrl, internalSecret),
-        body: JSON.stringify({
-          orderId,
-          type: 'confirmation',
-        }),
-      });
+      const { sendPurchaseEmail } = await import('../../pages/api/send-email');
+      const emailResponse = await sendPurchaseEmail(orderId, 'confirmation');
 
       if (!emailResponse.ok) {
         logger.warn('[finalizeOrder] Failed to send confirmation email (non critical)', {

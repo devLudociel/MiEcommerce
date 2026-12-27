@@ -635,7 +635,7 @@ export default function OrderConfirmation() {
                 <div className="text-4xl mb-3">📧</div>
                 <h4 className="font-bold text-gray-800 mb-2">1. Revisa tu email</h4>
                 <p className="text-sm text-gray-600">
-                  Te hemos enviado todos los detalles del pedido
+                  Si no encuentras el correo, revisa la carpeta de spam o escríbenos por WhatsApp.
                 </p>
               </div>
               <div className="text-center">
@@ -659,7 +659,7 @@ export default function OrderConfirmation() {
                 <div className="text-4xl mb-3">📧</div>
                 <h4 className="font-bold text-gray-800 mb-2">1. Revisa tu email</h4>
                 <p className="text-sm text-gray-600">
-                  Te hemos enviado todos los detalles del pedido
+                  Si no encuentras el correo, revisa la carpeta de spam o escríbenos por WhatsApp.
                 </p>
               </div>
               <div className="text-center">

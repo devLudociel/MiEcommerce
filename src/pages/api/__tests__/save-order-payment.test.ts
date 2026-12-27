@@ -16,14 +16,14 @@ vi.mock('../../../lib/firebase-admin', async () => {
   return { getAdminDb: () => db, __mockDb: db };
 });
 
-const fetchMock = vi.fn();
+const send = vi.hoisted(() => vi.fn());
+vi.mock('../send-email', () => ({ sendPurchaseEmail: send }));
 beforeEach(async () => {
   const { __mockDb } = (await import('../../../lib/firebase-admin')) as any;
   __mockDb.data.shipping_zones.z1 = { active: true, provinces: ['Las Palmas'], postalCodes: [] };
   __mockDb.data.shipping_methods.m1 = { active: true, zoneId: 'z1', basePrice: 0 };
   __mockDb.data.products.p1 = { name: 'Prod 1', basePrice: 10, active: true, tags: [] };
-  fetchMock.mockResolvedValue(new Response('{}'));
-  vi.stubGlobal('fetch', fetchMock);
+  send.mockReset().mockResolvedValue(new Response('{}'));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -62,12 +62,13 @@ it('un pedido por Bizum queda pendiente y pide el correo con las instrucciones',
     paymentMethod: 'bizum',
     paymentStatus: 'pending',
   });
-  const mail = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/send-email'));
-  expect(JSON.parse(mail![1].body)).toEqual({ orderId, type: 'bizum-payment' });
+  expect(send).toHaveBeenCalledWith(orderId, 'bizum-payment');
+  await buy('bizum', 'bizum-key-12345');
+  expect(send).toHaveBeenCalledTimes(1);
 });
 it('la tarjeta no recibe instrucciones de Bizum', async () => {
   expect((await buy('card', 'card-key-123456')).status).toBe(200);
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });
 it('ya no acepta transferencia ni contra reembolso', async () => {
   for (const method of ['transfer', 'cash', 'paypal'])

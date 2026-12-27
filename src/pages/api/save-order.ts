@@ -10,7 +10,6 @@ import {
 import { validateCSRF, createCSRFErrorResponse } from '../../lib/csrf';
 import { verifyAuthToken } from '../../lib/auth/authHelpers';
 import { createScopedLogger } from '../../lib/utils/apiLogger';
-import { internalHeaders } from '../../lib/internalRequest';
 import { calculateOrderPricing } from '../../lib/orders/pricing';
 import { reserveStockForOrderTx } from '../../lib/orders/stock';
 // SECURITY NOTE: finalizeOrder ya NO se importa aquí
@@ -473,11 +472,9 @@ export const POST: APIRoute = async ({ request }) => {
 
     if (txResult.kind === 'created' && orderData.paymentMethod === 'bizum') {
       try {
-        const mail = await fetch(new URL('/api/send-email', request.url).toString(), {
-          method: 'POST',
-          headers: internalHeaders(request.url, import.meta.env.INTERNAL_API_SECRET || ''),
-          body: JSON.stringify({ orderId, type: 'bizum-payment' }),
-        });
+        const { sendPurchaseEmail } = await import('./send-email');
+        const mail = await sendPurchaseEmail(orderId, 'bizum-payment');
+        if (mail.ok) logger.info('[save-order] Bizum instructions accepted', { orderId });
         if (!mail.ok) logger.warn('[save-order] Bizum instructions not sent', { orderId });
       } catch {
         // La página de confirmación muestra los mismos datos.

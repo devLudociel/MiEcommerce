@@ -87,9 +87,7 @@ it.each(['card', 'bizum'])('MINIYO %s', async (paymentMethod) => {
   vi.stubEnv('META_CONVERSIONS_API_TOKEN', 'test');
   vi.stubEnv('PUBLIC_FACEBOOK_PIXEL_ID', 'test');
   const events: any[] = [];
-  const { handleEmailRequest } = await import('../send-email');
   vi.stubGlobal('fetch', async (url: any, opt: any) => {
-    if (String(url).endsWith('/api/send-email')) return handleEmailRequest(new Request(url, opt));
     if (String(url).startsWith('https://graph.facebook.com/')) {
       events.push(JSON.parse(opt.body).data[0]);
       return Response.json({ events_received: 1 });
@@ -269,6 +267,8 @@ it.each(['card', 'bizum'])('MINIYO %s', async (paymentMethod) => {
     expect((await call(confirm, { orderId })).status).toBe(409);
   }
   expect(read().paymentStatus).toBe('paid');
+  expect(ctx.mail).toHaveLength(paymentMethod === 'bizum' ? 2 : 1);
+  expect(ctx.mail.at(-1).subject).toContain('Pedido Confirmado');
   const first = await progress();
   expect(first.items.map((p: any) => p.title)).toEqual(['Ana', 'Beto', 'Clara']);
   expect(first.phase).toBe(1);
@@ -300,6 +300,8 @@ it.each(['card', 'bizum'])('MINIYO %s', async (paymentMethod) => {
     carrier: 'Correos',
     tracking: 'LOCAL-TEST-123',
   });
+  expect(ctx.mail).toHaveLength(paymentMethod === 'bizum' ? 3 : 2);
+  expect(ctx.mail.at(-1).subject).toContain('en camino');
   expect(workflow(read()).canDeliver).toBe(true);
   expect((await call(deliver, { id: orderId, status: 'delivered' })).status).toBe(200);
   console.log(
