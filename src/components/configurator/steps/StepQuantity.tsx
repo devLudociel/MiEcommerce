@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
 import { Star } from 'lucide-react';
 import type { QuantityConfig, PricingTier, OptionGroup, ConfiguratorPricing } from '../../../types/configurator';
 
@@ -40,7 +40,7 @@ function getActiveTiers(
   return tiers;
 }
 
-function getTierForQuantity(tiers: PricingTier[], qty: number): PricingTier {
+function getTierForQuantity(tiers: PricingTier[], qty: number): PricingTier | undefined {
   let match = tiers[0];
   for (const tier of tiers) {
     if (qty >= tier.from) match = tier;
@@ -131,6 +131,7 @@ function TierCardUnit({
 // ─── Sheet-based mode ────────────────────────────────────────────────────────
 
 function sheetSavingsPercent(tiers: PricingTier[], tier: PricingTier): number {
+  if (!tiers[0]) return 0;
   const basePerSheet = tiers[0].price / Math.max(tiers[0].from, 1);
   const thisPerSheet = tier.price / Math.max(tier.from, 1);
   if (basePerSheet <= 0 || thisPerSheet >= basePerSheet) return 0;
@@ -308,7 +309,7 @@ export default function StepQuantity({
               key={tier.from}
               tier={tier}
               tiers={tiers}
-              isActive={tier.from === currentTier.from}
+              isActive={tier.from === currentTier?.from}
               unitsPerSheet={unitsPerSheet}
               onClick={() => setQty(tier.from)}
             />
@@ -334,7 +335,7 @@ export default function StepQuantity({
             key={tier.from}
             tier={tier}
             nextTier={tiers[i + 1]}
-            isActive={tier.from === currentTier.from}
+            isActive={tier.from === currentTier?.from}
             basePrice={tierGridBasePrice}
             fallbackUnitPrice={tierFallbackUnitPrice}
             onClick={() => setQty(tier.from)}
@@ -428,7 +429,7 @@ export default function StepQuantity({
         ) : (
           <div className="flex items-center justify-end">
             <span className="text-sm font-semibold text-indigo-600">
-              Total: {fmt(pricing?.total ?? currentTier.price * quantity)}
+              Total: {fmt(pricing?.total ?? (currentTier?.price ?? basePrice) * quantity)}
             </span>
           </div>
         )}

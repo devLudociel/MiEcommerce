@@ -22,9 +22,7 @@ import crypto from 'crypto';
 
 const logger = createScopedLogger('create-payment-intent');
 
-const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY, {
-  apiVersion: '2024-12-18.acacia',
-});
+const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY);
 
 // Zod schema para validar datos de Payment Intent
 const paymentIntentSchema = z.object({
@@ -56,7 +54,7 @@ export const POST: APIRoute = async ({ request }) => {
   // SECURITY: CSRF protection
   const csrfCheck = validateCSRF(request);
   if (!csrfCheck.valid) {
-    logger.warn('[create-payment-intent] CSRF validation failed:', csrfCheck.reason);
+    logger.warn('[create-payment-intent] CSRF validation failed:', { reason: csrfCheck.reason });
     return createCSRFErrorResponse();
   }
 
@@ -182,7 +180,7 @@ export const POST: APIRoute = async ({ request }) => {
       | Date
       | undefined;
     const expiresAt =
-      rawExpiresAt && typeof rawExpiresAt.toDate === 'function'
+      rawExpiresAt && 'toDate' in rawExpiresAt && typeof rawExpiresAt.toDate === 'function'
         ? rawExpiresAt.toDate()
         : rawExpiresAt instanceof Date
           ? rawExpiresAt
@@ -311,7 +309,7 @@ export const POST: APIRoute = async ({ request }) => {
     const existingPaymentIntentId = String(orderData.paymentIntentId || '');
     if (existingPaymentIntentId) {
       const existingPaymentIntent = await executeStripeOperation(
-        () => stripe.paymentIntents.retrieve(existingPaymentIntentId),
+        () => stripe.paymentIntents.retrieve(existingPaymentIntentId, { apiVersion: '2024-12-18.acacia' }),
         `retrieve-payment-intent-${orderId}`
       );
 
@@ -380,7 +378,7 @@ export const POST: APIRoute = async ({ request }) => {
             },
             description: `Pedido #${orderId}`,
           },
-          { idempotencyKey: `pi_${orderId}` }
+          { apiVersion: '2024-12-18.acacia', idempotencyKey: `pi_${orderId}` }
         ),
       `create-payment-intent-${orderId}`
     );

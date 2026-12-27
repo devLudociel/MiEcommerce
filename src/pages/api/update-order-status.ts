@@ -1,3 +1,4 @@
+import {statusEvent} from '../../lib/production/history';
 import { workflow } from '../../lib/production/flow';
 // src/pages/api/update-order-status.ts
 import type { APIRoute } from 'astro';
@@ -97,7 +98,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     // Update order status
     const updateData: Record<string, unknown> = {
-      status,
+      ...statusEvent(orderSnap.data()||{},status),status,
       updatedAt: FieldValue.serverTimestamp(),
     };
 

@@ -1,7 +1,11 @@
+import { paidAmount } from '../../lib/production/finance';
+import { dateKey as canaryDay } from '../../lib/production/board';
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { DashboardChartSkeleton } from '../ui/Skeleton';
+
+const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 
 const COLORS = {
   pending: '#eab308', // yellow-500
@@ -15,11 +19,15 @@ interface OrderItem {
   name?: string;
   quantity?: number;
   price?: number | string;
+  unitPrice?: number;
+  productName?: string;
 }
 
 interface OrderDocument {
   id: string;
-  total?: number | string;
+  total?: number;
+  totalCents?: number;
+  paymentStatus?: string;
   status?: string;
   items?: OrderItem[];
   createdAt: Date;
@@ -54,7 +62,7 @@ export default function SalesDashboardWithCharts() {
 
   useEffect(() => {
     loadDashboardData();
-  }, [timeRange]);
+  }, []);
 
   const loadDashboardData = async () => {
     setLoading(true);
@@ -66,10 +74,10 @@ export default function SalesDashboardWithCharts() {
       }
 
       const now = new Date();
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const yearStart = new Date(now.getFullYear(), 0, 1);
-      const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const today = canaryDay(now);
+      const weekStart = new Date(today);
+      weekStart.setUTCDate(weekStart.getUTCDate() - 6);
+      const firstDay = weekStart.toISOString().slice(0, 10);
 
       // Obtener pedidos (últimos 500 para cálculos más precisos)
       const ordersRef = collection(db, 'orders');
@@ -79,7 +87,7 @@ export default function SalesDashboardWithCharts() {
       const allOrders = ordersSnapshot.docs.map((doc) => ({
         id: doc.id,
         ...doc.data(),
-        createdAt: doc.data().createdAt?.toDate() || new Date(),
+        createdAt: doc.data().createdAt?.toDate?.() || new Date(doc.data().createdAt),
       }));
 
       // Calcular estadísticas
@@ -88,37 +96,37 @@ export default function SalesDashboardWithCharts() {
       let monthRevenue = 0;
       let yearRevenue = 0;
 
-      const totalOrders = allOrders.length;
+      let totalOrders = 0;
       let pendingOrders = 0;
       let processingOrders = 0;
       let completedOrders = 0;
 
-      const productSales: { [key: string]: { name: string; sales: number; revenue: number } } = {};
+      const productSales: { [key: string]: { name: string; sales: number; revenue: number } } =
+        Object.create(null);
       const dailyOrders: { [key: string]: { count: number; revenue: number } } = {};
       const monthlyOrders: { [key: string]: { revenue: number; orders: number } } = {};
 
       allOrders.forEach((order: OrderDocument) => {
-        const orderTotal = parseFloat(String(order.total)) || 0;
-        const orderDate = order.createdAt;
-
+        const amount = paidAmount(order);
+        if (amount === null) return;
+        totalOrders++;
+        const orderTotal = amount / 100;
+        const day = Number.isFinite(order.createdAt.getTime()) ? canaryDay(order.createdAt) : '';
         totalRevenue += orderTotal;
-
-        if (orderDate >= todayStart) todayRevenue += orderTotal;
-        if (orderDate >= monthStart) monthRevenue += orderTotal;
-        if (orderDate >= yearStart) yearRevenue += orderTotal;
-
-        // Estados
+        if (day === today) todayRevenue += orderTotal;
+        if (day.slice(0, 7) === today.slice(0, 7)) monthRevenue += orderTotal;
+        if (day.slice(0, 4) === today.slice(0, 4)) yearRevenue += orderTotal;
         if (order.status === 'pending') pendingOrders++;
-        else if (order.status === 'processing') processingOrders++;
-        else if (order.status === 'completed' || order.status === 'delivered') completedOrders++;
+        else if (['completed', 'delivered'].includes(order.status || '')) completedOrders++;
+        else processingOrders++;
 
         // Productos más vendidos
         if (order.items && Array.isArray(order.items)) {
           order.items.forEach((item: OrderItem) => {
-            const productId = item.productId || item.id;
-            const productName = item.name || 'Producto sin nombre';
+            const productId = item.productId || item.id || item.name || 'otros';
+            const productName = item.name || item.productName || 'Producto sin nombre';
             const quantity = item.quantity || 1;
-            const price = parseFloat(String(item.price)) || 0;
+            const price = parseFloat(String(item.price ?? item.unitPrice)) || 0;
 
             if (!productSales[productId]) {
               productSales[productId] = { name: productName, sales: 0, revenue: 0 };
@@ -129,8 +137,8 @@ export default function SalesDashboardWithCharts() {
         }
 
         // Ventas diarias (últimos 7 días)
-        if (orderDate >= weekStart) {
-          const dateKey = orderDate.toISOString().split('T')[0];
+        if (day >= firstDay && day <= today) {
+          const dateKey = day;
           if (!dailyOrders[dateKey]) {
             dailyOrders[dateKey] = { count: 0, revenue: 0 };
           }
@@ -138,12 +146,8 @@ export default function SalesDashboardWithCharts() {
           dailyOrders[dateKey].revenue += orderTotal;
         }
 
-        // Ventas mensuales (últimos 12 meses)
-        if (orderDate >= new Date(now.getFullYear() - 1, now.getMonth(), 1)) {
-          const monthKey = orderDate.toLocaleDateString('es-ES', {
-            year: 'numeric',
-            month: 'short',
-          });
+        if (day) {
+          const monthKey = day.slice(0, 7);
           if (!monthlyOrders[monthKey]) {
             monthlyOrders[monthKey] = { revenue: 0, orders: 0 };
           }
@@ -164,8 +168,16 @@ export default function SalesDashboardWithCharts() {
 
       // Datos para gráfico de barras mensuales
       const revenueByMonth = Object.entries(monthlyOrders)
-        .map(([month, data]) => ({ month, ...data }))
-        .slice(-6); // Últimos 6 meses
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-6)
+        .map(([month, data]) => ({
+          month: new Date(month + '-01').toLocaleDateString('es-ES', {
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }),
+          ...data,
+        })); // Últimos 6 meses
 
       // Datos para gráfico circular (estados de pedidos)
       const ordersByStatus = [
@@ -258,10 +270,12 @@ export default function SalesDashboardWithCharts() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-8 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Dashboard de Ventas</h1>
-          <p className="text-gray-600">Análisis visual de tu negocio</p>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Ventas cobradas</h1>
+          <p className="text-gray-600">
+            Pedidos cobrados entre los últimos 500 creados. Se excluyen cancelaciones y reembolsos.
+          </p>
         </div>
         <button
           onClick={loadDashboardData}
@@ -273,7 +287,7 @@ export default function SalesDashboardWithCharts() {
       </div>
 
       {/* Filtro de tiempo */}
-      <div className="mb-6 flex gap-2">
+      <div className="mb-6 grid grid-cols-2 gap-2 sm:flex">
         {(['today', 'week', 'month', 'year'] as const).map((range) => (
           <button
             key={range}
@@ -299,8 +313,8 @@ export default function SalesDashboardWithCharts() {
             <p className="text-cyan-100 text-sm font-semibold">Ingresos Totales</p>
             <span className="text-2xl">💰</span>
           </div>
-          <p className="text-3xl font-bold mb-1">€{stats.totalRevenue.toFixed(2)}</p>
-          <p className="text-cyan-100 text-sm">Todos los tiempos</p>
+          <p className="text-3xl font-bold mb-1">{euros.format(stats.totalRevenue)}</p>
+          <p className="text-cyan-100 text-sm">Dentro de la selección</p>
         </div>
 
         <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-2xl p-6 text-white shadow-lg">
@@ -308,15 +322,15 @@ export default function SalesDashboardWithCharts() {
             <p className="text-green-100 text-sm font-semibold">Período Actual</p>
             <span className="text-2xl">📈</span>
           </div>
-          <p className="text-3xl font-bold mb-1">€{displayRevenue.toFixed(2)}</p>
+          <p className="text-3xl font-bold mb-1">{euros.format(displayRevenue)}</p>
           <p className="text-green-100 text-sm">
-            {((displayRevenue / stats.totalRevenue) * 100).toFixed(1)}% del total
+            {((displayRevenue / (stats.totalRevenue || 1)) * 100).toFixed(1)}% del total
           </p>
         </div>
 
         <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-2xl p-6 text-white shadow-lg">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-purple-100 text-sm font-semibold">Total Pedidos</p>
+            <p className="text-purple-100 text-sm font-semibold">Pedidos cobrados</p>
             <span className="text-2xl">📦</span>
           </div>
           <p className="text-3xl font-bold mb-1">{stats.totalOrders}</p>
@@ -328,7 +342,7 @@ export default function SalesDashboardWithCharts() {
             <p className="text-orange-100 text-sm font-semibold">Ticket Promedio</p>
             <span className="text-2xl">🎯</span>
           </div>
-          <p className="text-3xl font-bold mb-1">€{stats.averageOrderValue.toFixed(2)}</p>
+          <p className="text-3xl font-bold mb-1">{euros.format(stats.averageOrderValue)}</p>
           <p className="text-orange-100 text-sm">Por pedido</p>
         </div>
       </div>

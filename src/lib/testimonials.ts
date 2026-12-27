@@ -342,14 +342,14 @@ export async function migrateDefaultTestimonials(): Promise<void> {
   if (existingTestimonials.length === 0) {
     console.log('Creating default testimonials...');
     for (let i = 0; i < DEFAULT_TESTIMONIALS.length; i++) {
-      await createTestimonial({ ...DEFAULT_TESTIMONIALS[i], order: i });
+      await createTestimonial({ ...DEFAULT_TESTIMONIALS[i]!, order: i });
     }
   }
 
   if (existingStats.length === 0) {
     console.log('Creating default stats...');
     for (let i = 0; i < DEFAULT_STATS.length; i++) {
-      await createStat({ ...DEFAULT_STATS[i], order: i });
+      await createStat({ ...DEFAULT_STATS[i]!, order: i });
     }
   }
 

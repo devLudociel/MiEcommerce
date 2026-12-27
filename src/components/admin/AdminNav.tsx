@@ -1,31 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, LayoutGrid, Search, X } from 'lucide-react';
 import './admin-home.css';
+import './admin-mobile.css';
 const groups: Record<string, string[][]> = {
-  'Día a día': [
-    ['', 'Resumen'],
-    ['orders', 'Pedidos'],
+  Pedidos: [
+    ['orders', 'Todos los pedidos'],
+    ['orders?nuevo=whatsapp', 'Nuevo por WhatsApp'],
+    ['envios', 'Envíos'],
+    ['usuarios', 'Clientes y usuarios'],
+  ],
+  Taller: [
     ['produccion', 'Producción'],
     ['produccion#miniyo', 'Estudio MINIYO'],
     ['produccion?vista=semana', 'Tareas manuales'],
-    ['soporte', 'Soporte'],
   ],
-  Tienda: [
-    ['products', 'Productos'],
-    ['configurador', 'Configuradores'],
-    ['envios', 'Envíos'],
-    ['notificaciones-stock', 'Avisos de stock'],
-    ['usuarios', 'Clientes y usuarios'],
-  ],
-  'Ventas y campañas': [
+  Negocio: [
     ['dashboard-ventas', 'Ventas'],
-    ['produccion#rentabilidad', 'Rentabilidad'],
+    ['rentabilidad', 'Rentabilidad'],
+    ['rentabilidad?calculadora=1', 'Calculadora general'],
+    ['produccion#rentabilidad', 'Precios objetivo'],
+  ],
+  Promociones: [
     ['cupones', 'Cupones'],
     ['descuentos-paquete', 'Descuentos por paquete'],
     ['newsletter', 'Newsletter'],
     ['popups', 'Ventanas promocionales'],
   ],
-  Contenido: [
+  Configuración: [
+    ['soporte', 'Soporte'],
     ['contacto', 'Contacto'],
     ['resenas', 'Reseñas'],
     ['faqs', 'Preguntas frecuentes'],
@@ -33,7 +35,10 @@ const groups: Record<string, string[][]> = {
     ['testimonios', 'Testimonios'],
     ['banners', 'Banners'],
   ],
-  'Otras herramientas': [
+  Productos: [
+    ['products', 'Productos'],
+    ['configurador', 'Configuradores'],
+    ['notificaciones-stock', 'Avisos de stock'],
     ['categories', 'Categorías'],
     ['etiquetas', 'Etiquetas'],
     ['tematicas', 'Temáticas'],
@@ -43,6 +48,7 @@ const groups: Record<string, string[][]> = {
   ],
 };
 export function adminLink(route: string, demo = false) {
+  if (demo && route === 'rentabilidad') return '/taller-demo#rentabilidad';
   if (demo && route === '') return '/taller-demo?inicio=1';
   if (demo && ['produccion', 'produccion#miniyo', 'produccion#rentabilidad'].includes(route))
     return '/taller-demo' + route.slice(10);
@@ -66,6 +72,7 @@ export default function AdminNav({ demo = false, path }: { demo?: boolean; path:
     return () => observer.disconnect();
   }, [demo]);
   const ref = useRef<HTMLDialogElement>(null);
+  const [expanded, expand] = useState(false);
   const [q, set] = useState('');
   const [current, update] = useState(path);
   useEffect(() => {
@@ -74,10 +81,13 @@ export default function AdminNav({ demo = false, path }: { demo?: boolean; path:
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
+  const pathOnly = current.split(/[?#]/)[0]?.replace(/\/$/, '');
   const hits = Object.entries(groups).map(([group, arr]) => ({
     group,
-    links: arr.filter(([route, label]) =>
-      plain(group + ' ' + label + ' ' + route).includes(plain(q.trim()))
+    links: arr.filter(
+      ([route, label]) =>
+        (expanded || !!q.trim() || ['Pedidos', 'Taller', 'Negocio'].includes(group)) &&
+        plain(group + ' ' + label + ' ' + route).includes(plain(q.trim()))
     ),
   }));
   return (
@@ -88,24 +98,33 @@ export default function AdminNav({ demo = false, path }: { demo?: boolean; path:
           ImprimeArte
         </a>
         <nav aria-label="Administración">
-          {[...groups['Día a día']!.slice(0, 4), ['products', 'Productos']].map(
-            ([route = '', label]) => {
-              const href = adminLink(route, demo);
-              const active =
-                current === href ||
-                (route === 'orders' && current.startsWith('/admin/orders/')) ||
-                (route === 'produccion' && current === href + '#produccion');
-              return (
-                <a key={route} href={href} aria-current={active ? 'page' : undefined}>
-                  {label}
-                </a>
-              );
-            }
-          )}
+          {[
+            ['', 'Inicio'],
+            ['orders', 'Pedidos'],
+            ['produccion', 'Taller'],
+            ['products', 'Productos'],
+            ['rentabilidad', 'Negocio'],
+          ].map(([route = '', label]) => {
+            const href = adminLink(route, demo);
+            const active = demo
+              ? current === href
+              : (pathOnly === href && !current.endsWith('#rentabilidad')) ||
+                (route === 'orders' && pathOnly?.startsWith('/admin/orders/')) ||
+                (route === 'products' &&
+                  groups.Productos?.some(([page]) => pathOnly === '/admin/' + page)) ||
+                (route === 'rentabilidad' &&
+                  (current.endsWith('#rentabilidad') || pathOnly === '/admin/dashboard-ventas'));
+            return (
+              <a key={route} href={href} aria-current={active ? 'page' : undefined}>
+                {label}
+              </a>
+            );
+          })}
         </nav>
         <button
           onClick={() => {
             set('');
+            expand(false);
             ref.current?.showModal();
             ref.current?.querySelector('input')?.focus();
           }}
@@ -132,7 +151,7 @@ export default function AdminNav({ demo = false, path }: { demo?: boolean; path:
       >
         <div className="ah-menu">
           <div>
-            <h2>Herramientas</h2>
+            <h2>Herramientas del taller</h2>
             <button aria-label="Cerrar" onClick={() => ref.current?.close()}>
               <X size={20} />
             </button>
@@ -169,6 +188,13 @@ export default function AdminNav({ demo = false, path }: { demo?: boolean; path:
                 )
             )}
           </section>
+          {!q.trim() && (
+            <button className="ah-more" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+              {expanded
+                ? 'Mostrar solo las habituales'
+                : 'Ver todas las herramientas y configuración'}
+            </button>
+          )}
           {!hits.some((h) => h.links.length) && <p>Prueba con otro nombre.</p>}
         </div>
       </dialog>

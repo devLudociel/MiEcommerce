@@ -22,20 +22,18 @@ import {
   ShoppingBag,
   DollarSign,
   Shield,
-  ShieldOff,
   Eye,
   X,
   MapPin,
   CreditCard,
   Ban,
   CheckCircle,
-  Clock,
   ChevronDown,
   ChevronUp,
   Download,
 } from 'lucide-react';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
-import type { UserDataDoc, Address } from '../../lib/userProfile';
+import type { UserDataDoc } from '../../lib/userProfile';
 
 // ============================================================================
 // TIPOS
@@ -96,7 +94,7 @@ export default function AdminUsersPanel() {
       const usersList: UserWithStats[] = [];
 
       for (const docSnap of snapshot.docs) {
-        const data = docSnap.data() as UserDataDoc;
+        const data = docSnap.data() as UserDataDoc & { isDisabled?: boolean };
         const uid = docSnap.id;
 
         // Check if user is admin
@@ -528,7 +526,7 @@ export default function AdminUsersPanel() {
                     <div
                       className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${user.isAdmin ? 'bg-gradient-to-r from-amber-500 to-orange-500' : 'bg-gradient-to-r from-purple-500 to-cyan-500'}`}
                     >
-                      {(user.displayName || user.email || '?')[0].toUpperCase()}
+                      {(user.displayName || user.email || '?').charAt(0).toUpperCase()}
                     </div>
                     <div>
                       <div className="font-semibold text-gray-800 flex items-center gap-2">
@@ -646,7 +644,7 @@ export default function AdminUsersPanel() {
                   <div
                     className={`w-16 h-16 rounded-full flex items-center justify-center text-white text-2xl font-bold ${selectedUser.isAdmin ? 'bg-gradient-to-r from-amber-500 to-orange-500' : 'bg-gradient-to-r from-purple-500 to-cyan-500'}`}
                   >
-                    {(selectedUser.displayName || selectedUser.email || '?')[0].toUpperCase()}
+                    {(selectedUser.displayName || selectedUser.email || '?').charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1">
                     <h4 className="text-xl font-semibold text-gray-800 flex items-center gap-2">

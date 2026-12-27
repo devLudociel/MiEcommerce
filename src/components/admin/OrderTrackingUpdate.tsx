@@ -1,9 +1,7 @@
 import { useState } from 'react';
-import { updateOrderTracking, addTrackingEvent } from '../../lib/firebase';
 import type { OrderData, TrackingEvent } from '../../lib/firebase';
 import { notify } from '../../lib/notifications';
 import { logger } from '../../lib/logger';
-import { useAuth } from '../hooks/useAuth';
 
 interface OrderTrackingUpdateProps {
   order: OrderData;
@@ -11,7 +9,6 @@ interface OrderTrackingUpdateProps {
 }
 
 export default function OrderTrackingUpdate({ order, onUpdate }: OrderTrackingUpdateProps) {
-  const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -25,7 +22,7 @@ export default function OrderTrackingUpdate({ order, onUpdate }: OrderTrackingUp
   const [eventLocation, setEventLocation] = useState('');
   const [eventDescription, setEventDescription] = useState('');
 
-  const carriers = [
+  const carriers: {value:NonNullable<OrderData['carrier']>;label:string}[] = [
     { value: 'correos', label: 'Correos' },
     { value: 'seur', label: 'SEUR' },
     { value: 'dhl', label: 'DHL' },
@@ -171,7 +168,7 @@ export default function OrderTrackingUpdate({ order, onUpdate }: OrderTrackingUp
                 </label>
                 <select
                   value={carrier}
-                  onChange={(e) => setCarrier(e.target.value)}
+                  onChange={(e) => setCarrier(carriers.find(c=>c.value===e.target.value)?.value ?? 'other')}
                   className="w-full px-4 py-2 border-2 border-gray-300 rounded-xl focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200 outline-none"
                 >
                   {carriers.map((c) => (

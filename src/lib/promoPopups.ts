@@ -48,7 +48,7 @@ export interface PromoPopup {
   // Targeting
   showOnPages?: string[]; // Empty = all pages, or specific paths like ['/productos', '/']
   excludePages?: string[];
-  showToLoggedIn?: boolean; // null = all, true = only logged in, false = only guests
+  showToLoggedIn?: boolean | null; // null = all, true = only logged in, false = only guests
   // Frequency
   showOnce: boolean; // If true, don't show again after dismissed
   showFrequency?: number; // Show every X hours (0 = every visit)

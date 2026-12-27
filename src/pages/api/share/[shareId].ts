@@ -23,16 +23,16 @@ function extractStoragePath(url: string): string | null {
     return url.replace(/^gs:\/\/[^/]+\//, '');
   }
   const storageMatch = url.match(/^https?:\/\/storage\.googleapis\.com\/[^/]+\/(.+)$/);
-  if (storageMatch) {
-    return decodeURIComponent(storageMatch[1].split('?')[0]);
+  if (storageMatch?.[1]) {
+    return decodeURIComponent(storageMatch[1].split('?')[0] ?? '');
   }
   const firebaseMatch = url.match(/^https?:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/(.+)$/);
-  if (firebaseMatch) {
-    return decodeURIComponent(firebaseMatch[1].split('?')[0]);
+  if (firebaseMatch?.[1]) {
+    return decodeURIComponent(firebaseMatch[1].split('?')[0] ?? '');
   }
   const parts = url.split('/o/');
   if (parts.length < 2) return null;
-  const rawPath = parts[1].split('?')[0];
+  const rawPath = parts[1]?.split('?')[0];
   if (!rawPath) return null;
   return decodeURIComponent(rawPath);
 }
@@ -123,7 +123,7 @@ export const GET: APIRoute = async ({ params, request }) => {
         });
         imageUrl = signedUrl;
       } catch (err) {
-        logger.warn('[share/get] Failed to sign image path', err);
+        logger.warn('[share/get] Failed to sign image path', { err });
       }
     }
 

@@ -1,5 +1,5 @@
 // src/lib/emailTemplates.ts
-import type { OrderData } from './firebase';
+import type { OrderData, OrderItem } from './firebase';
 import { bizumInstructions } from './orders/bizum';
 import { pendingPhotos } from './orders/pendingPhotos';
 import { escapeHtml } from './utils/sanitize';
@@ -138,12 +138,12 @@ export function orderConfirmationTemplate(order: OrderData): { subject: string; 
                     <h2 style="font-size: 20px; font-weight: bold; color: #1e293b; margin-bottom: 15px;">Productos</h2>
                     ${order.items
                       .map(
-                        (item) => `
+                        (item: OrderItem & { name?: string; price?: number; previewImageUrl?: string }) => `
                       <div style="background-color: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 10px;">
                         <table width="100%">
                           <tr>
                             <td style="width: 70%;">
-                              <div style="font-weight: bold; color: #1e293b; margin-bottom: 5px;">${item.name}</div>
+                              <div style="font-weight: bold; color: #1e293b; margin-bottom: 5px;">${escapeHtml(item.name || item.productName)}</div>
                               ${item.variantName ? `<div style="font-size: 12px; color: #64748b;">Variante: ${item.variantName}</div>` : ''}
                               ${
                                 item.customization
@@ -158,14 +158,14 @@ export function orderConfirmationTemplate(order: OrderData): { subject: string; 
                             </td>
                             <td style="width: 30%; text-align: right;">
                               <div style="font-size: 12px; color: #64748b; margin-bottom: 5px;">Cantidad: ${item.quantity}</div>
-                              <div style="font-weight: bold; color: #0891b2; font-size: 16px;">€${(item.price * item.quantity).toFixed(2)}</div>
+                              <div style="font-weight: bold; color: #0891b2; font-size: 16px;">€${((item.price ?? item.unitPrice) * item.quantity).toFixed(2)}</div>
                             </td>
                           </tr>
                         </table>
                         ${
                           item.customization
                             ? generateDesignPreviewHTML(
-                                item.name,
+                                item.name || item.productName,
                                 item.customization,
                                 item.previewImageUrl
                               ) || generateConfiguratorPreviewHTML(item.customization)

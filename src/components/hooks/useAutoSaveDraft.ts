@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { logger } from '../../lib/logger';
-import { notify } from '../../lib/notifications';
 
 /**
  * Hook para auto-guardar borradores en localStorage cada 30 segundos

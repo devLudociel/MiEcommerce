@@ -45,8 +45,17 @@ interface CustomizationField {
   value: CustomizationValue;
 }
 
-interface ProductCustomization {
-  fields: Record<string, CustomizationField>;
+type ProductCustomization = { fields: Record<string, CustomizationField> };
+
+function hasFields(value: FlatCustomization): value is ProductCustomization {
+  const fields = value.fields;
+  return !!fields && typeof fields === 'object' && Object.values(fields).every(
+    field => field && typeof field.type === 'string' && typeof field.label === 'string'
+  );
+}
+
+function isImage(value: CustomizationValue): value is ImageFieldValue {
+  return !!value && typeof value === 'object' && 'url' in value && !!value.url;
 }
 
 /**
@@ -54,10 +63,10 @@ interface ProductCustomization {
  */
 export function generateDesignPreviewHTML(
   itemName: string,
-  customization: ProductCustomization | null | undefined,
+  customization: FlatCustomization | null | undefined,
   previewImageUrl?: string
 ): string {
-  if (!customization || !customization.fields) {
+  if (!customization || !hasFields(customization)) {
     return '';
   }
 
@@ -68,7 +77,7 @@ export function generateDesignPreviewHTML(
 
   // Check if we have image uploads
   const imageFields = fields.filter(
-    ([_, field]) => field.type === 'image-upload' && field.value?.url
+    ([_, field]) => field.type === 'image-upload' && isImage(field.value)
   );
 
   // Check if we have text fields
@@ -102,11 +111,11 @@ export function generateDesignPreviewHTML(
           <div style="font-size: 12px; color: #7c3aed; font-weight: bold; margin-bottom: 8px;">🖼️ Imágenes Cargadas:</div>
           ${imageFields
             .map(
-              ([key, field]) => `
+              ([, field]) => `
             <div style="margin-bottom: 8px; background-color: white; padding: 10px; border-radius: 6px;">
               <div style="font-size: 11px; color: #6b7280; margin-bottom: 5px;">${field.label}:</div>
               ${
-                field.value?.url
+                isImage(field.value)
                   ? `
                 <img src="${field.value.url}" alt="${field.label}" style="max-width: 200px; height: auto; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,0.1);" />
                 ${
@@ -139,7 +148,7 @@ export function generateDesignPreviewHTML(
           <div style="font-size: 12px; color: #7c3aed; font-weight: bold; margin-bottom: 8px;">✍️ Textos Personalizados:</div>
           ${textFields
             .map(
-              ([key, field]) => `
+              ([, field]) => `
             <div style="background-color: white; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px;">
               <div style="font-size: 11px; color: #6b7280;">${field.label}:</div>
               <div style="font-size: 13px; color: #1f2937; font-weight: 500; margin-top: 3px;">"${field.value}"</div>
@@ -160,7 +169,7 @@ export function generateDesignPreviewHTML(
           <div style="background-color: white; padding: 10px; border-radius: 6px;">
             ${otherFields
               .map(
-                ([key, field]) => `
+                ([, field]) => `
               <div style="font-size: 11px; color: #6b7280; margin-bottom: 4px;">
                 <strong>${field.label}:</strong>
                 <span style="color: #1f2937;">${formatFieldValue(field)}</span>
@@ -328,7 +337,7 @@ function formatFieldValue(field: CustomizationField): string {
 
   if (typeof field.value === 'object' && field.value !== null) {
     // For color objects
-    if (field.value.hex || field.value.name) {
+    if ('hex' in field.value || 'name' in field.value) {
       return `<span style="display: inline-block; width: 14px; height: 14px; border-radius: 3px; background-color: ${field.value.hex || '#ccc'}; border: 1px solid #ddd; vertical-align: middle; margin-right: 4px;"></span>${field.value.name || field.value.hex}`;
     }
     return JSON.stringify(field.value);
@@ -341,15 +350,15 @@ function formatFieldValue(field: CustomizationField): string {
  * Generate summary text of customizations
  */
 export function generateCustomizationSummary(
-  customization: ProductCustomization | null | undefined
+  customization: FlatCustomization | null | undefined
 ): string {
   if (!customization) {
     return '';
   }
 
   // Formato flat del configurador V2
-  if (!customization.fields) {
-    const flat = customization as unknown as FlatCustomization;
+  if (!hasFields(customization)) {
+    const flat = customization;
     if (!isFlatConfiguratorCustomization(flat)) return '';
     const parts: string[] = [];
     const optionCount = flatOptionLines(flat).length;
@@ -366,7 +375,7 @@ export function generateCustomizationSummary(
     return '';
   }
 
-  const imageCount = fields.filter(([_, f]) => f.type === 'image-upload' && f.value?.url).length;
+  const imageCount = fields.filter(([_, f]) => f.type === 'image-upload' && isImage(f.value)).length;
   const textCount = fields.filter(([_, f]) => f.type === 'text' && f.value).length;
   const optionCount = fields.filter(
     ([_, f]) => f.type !== 'image-upload' && f.type !== 'text' && f.value

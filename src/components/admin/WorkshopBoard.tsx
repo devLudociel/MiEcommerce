@@ -1,3 +1,5 @@
+import { useBatch } from './useBatch';
+import { transition } from '../../lib/production/batch';
 import { isTrial } from '../../lib/production/trial';
 import { Messages, PieceControls } from './PieceControls';
 import { steps, stageStatus, stageUpdate, type Stage } from '../../lib/production/stages';
@@ -247,6 +249,23 @@ export default function WorkshopBoard({ demo }: { demo?: Job[] }) {
     filterBy('Todos');
     search('');
   };
+  const batchRows = rows.map((j) => ({
+    orderId: j.orderId,
+    itemIndex: j.itemIndex,
+    label: j.box?.name || j.product + ' · ' + (j.itemIndex + 1),
+    ...transition(
+      {
+        name: j.product,
+        productSlug: j.productSlug,
+        productionStage: j.stage,
+        productionStatus: j.status,
+        approvedAt: j.approvedAt,
+      },
+      !j.pendingPayment,
+      j.needsFile
+    ),
+  }));
+  const batch = useBatch(batchRows, busy || saving || !!editing, refresh);
   if (section === '#miniyo') return <BoxStudio jobs={jobs} demo={!!demo} />;
   if (section === '#rentabilidad')
     return (
@@ -523,64 +542,68 @@ export default function WorkshopBoard({ demo }: { demo?: Job[] }) {
                 }}
               />
             )}
+            {!demo && rows.length > 0 && batch.toolbar}
             <div className="wb-list">
               {!rows.length && !archived && (
                 <p>
                   No hay trabajos en esta vista. <button onClick={clear}>Ver todos</button>
                 </p>
               )}
-              {rows.map((j) => (
-                <button
-                  className="wb-row"
-                  key={jobId(j)}
-                  onClick={() => {
-                    fail('');
-                    edit(j);
-                  }}
-                >
-                  <div>
-                    <small>
-                      #{j.orderId.slice(0, 8).toUpperCase()} · {j.source}
-                    </small>
-                    <strong>
-                      {j.quantity} × {j.product}
-                      {j.box?.name && ' · ' + j.box.name}
-                    </strong>
-                    {(j.needsFile || j.pendingPayment) && (
-                      <em>
-                        {[j.needsFile && 'Revisar archivo', j.pendingPayment && 'Comprobar pago']
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </em>
-                    )}
-                  </div>
-                  <div>{tag(j.machine)}</div>
-                  <div>
-                    <strong>{short(j.day)}</strong>
-                    <small>{j.due ? 'Límite ' + short(j.due) : 'Sin límite'}</small>
-                    {attention(j, today) &&
-                      !['Comprobar pago', 'Revisar archivo'].includes(attention(j, today)) && (
-                        <em>{attention(j, today)}</em>
+              {rows.map((j, index) => (
+                <div className="ia-batch-row" key={jobId(j)}>
+                  {!demo && batch.check(batchRows[index]!)}
+                  <button
+                    className="wb-row"
+                    disabled={batch.busy}
+                    onClick={() => {
+                      fail('');
+                      edit(j);
+                    }}
+                  >
+                    <div>
+                      <small>
+                        #{j.orderId.slice(0, 8).toUpperCase()} · {j.source}
+                      </small>
+                      <strong>
+                        {j.quantity} × {j.product}
+                        {j.box?.name && ' · ' + j.box.name}
+                      </strong>
+                      {(j.needsFile || j.pendingPayment) && (
+                        <em>
+                          {[j.needsFile && 'Revisar archivo', j.pendingPayment && 'Comprobar pago']
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </em>
                       )}
-                  </div>
-                  <div>
-                    <strong>
-                      {j.personMinutes === null
-                        ? 'Sin estimar'
-                        : duration(j.personMinutes) + (j.suggested ? ' aprox.' : '')}
-                    </strong>
-                    <small>
-                      {j.machineMinutes === null
-                        ? 'Manual'
-                        : 'Manual · ' + duration(j.machineMinutes) + ' máq.'}
-                    </small>
-                  </div>
-                  <div>
-                    <i data-status={j.status} />
-                    {j.stage ? steps[j.stage] : statuses[j.status]}
-                  </div>
-                  <ArrowUpRight size={19} />
-                </button>
+                    </div>
+                    <div>{tag(j.machine)}</div>
+                    <div>
+                      <strong>{short(j.day)}</strong>
+                      <small>{j.due ? 'Límite ' + short(j.due) : 'Sin límite'}</small>
+                      {attention(j, today) &&
+                        !['Comprobar pago', 'Revisar archivo'].includes(attention(j, today)) && (
+                          <em>{attention(j, today)}</em>
+                        )}
+                    </div>
+                    <div>
+                      <strong>
+                        {j.personMinutes === null
+                          ? 'Sin estimar'
+                          : duration(j.personMinutes) + (j.suggested ? ' aprox.' : '')}
+                      </strong>
+                      <small>
+                        {j.machineMinutes === null
+                          ? 'Manual'
+                          : 'Manual · ' + duration(j.machineMinutes) + ' máq.'}
+                      </small>
+                    </div>
+                    <div>
+                      <i data-status={j.status} />
+                      {j.stage ? steps[j.stage] : statuses[j.status]}
+                    </div>
+                    <ArrowUpRight size={19} />
+                  </button>
+                </div>
               ))}
             </div>
             <p className="wb-note">

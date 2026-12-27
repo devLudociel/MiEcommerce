@@ -167,7 +167,7 @@ export function parseProductsCsv(
   }
 
   // Verificar cabeceras
-  const headers = parseCSVLine(lines[0]);
+  const headers = parseCSVLine(lines[0]!);
   const headerMap = new Map<string, number>();
   headers.forEach((header, index) => {
     headerMap.set(header.toLowerCase().trim(), index);
@@ -196,7 +196,7 @@ export function parseProductsCsv(
     const rowNumber = i + 1;
     const line = lines[i];
 
-    if (!line.trim()) continue;
+    if (!line?.trim()) continue;
 
     try {
       const values = parseCSVLine(line);

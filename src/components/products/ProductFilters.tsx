@@ -108,7 +108,7 @@ const ProductFilters: React.FC<ProductFiltersProps> = ({
         <select
           id="product-filters-sort"
           value={filters.sortBy}
-          onChange={(e) => updateFilter('sortBy', e.target.value)}
+          onChange={(e) => updateFilter('sortBy', e.target.value as typeof filters.sortBy)}
           style={{
             width: '100%',
             padding: '0.5rem',

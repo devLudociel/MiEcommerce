@@ -231,7 +231,7 @@ export async function deleteBannerImage(imageUrl: string): Promise<void> {
     // Extraer el path del URL de Firebase Storage
     const urlObj = new URL(imageUrl);
     const pathMatch = urlObj.pathname.match(/\/o\/(.+)\?/);
-    if (pathMatch) {
+    if (pathMatch?.[1]) {
       const path = decodeURIComponent(pathMatch[1]);
       const storageRef = ref(storage, path);
       await deleteObject(storageRef);
@@ -265,6 +265,7 @@ export async function moveBannerUp(bannerId: string): Promise<void> {
   if (index > 0) {
     const prevBanner = banners[index - 1];
     const currentBanner = banners[index];
+    if (!currentBanner || !prevBanner) return;
 
     await Promise.all([
       updateBanner(currentBanner.id, { order: prevBanner.order }),
@@ -283,6 +284,7 @@ export async function moveBannerDown(bannerId: string): Promise<void> {
   if (index < banners.length - 1) {
     const nextBanner = banners[index + 1];
     const currentBanner = banners[index];
+    if (!currentBanner || !nextBanner) return;
 
     await Promise.all([
       updateBanner(currentBanner.id, { order: nextBanner.order }),
@@ -364,7 +366,7 @@ export async function migrateDefaultBanners(): Promise<void> {
   console.log('Migrating default banners...');
   for (let i = 0; i < DEFAULT_BANNERS.length; i++) {
     await createBanner({
-      ...DEFAULT_BANNERS[i],
+      ...DEFAULT_BANNERS[i]!,
       order: i,
     });
   }

@@ -141,10 +141,10 @@ export function sanitizeMessages(raw: unknown): ChatMessage[] | null {
   }
 
   // La conversación debe terminar con un mensaje del usuario
-  if (cleaned[cleaned.length - 1].role !== 'user') return null;
+  if (cleaned.at(-1)?.role !== 'user') return null;
 
   // La API exige que el primer mensaje sea del usuario
-  while (cleaned.length > 0 && cleaned[0].role !== 'user') {
+  while (cleaned.length > 0 && cleaned[0]?.role !== 'user') {
     cleaned.shift();
   }
   if (cleaned.length === 0) return null;

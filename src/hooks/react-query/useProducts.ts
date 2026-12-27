@@ -63,7 +63,16 @@ function normalizeProductDoc(id: string, raw: Record<string, unknown>): Product 
     typeof raw.image === 'string' && raw.image.trim() ? raw.image : rawImages[0];
 
   return {
-    ...(raw as Product),
+    ...raw,
+    name: String(raw.name ?? ''),
+    description: String(raw.description ?? ''),
+    price: Number(raw.price ?? raw.basePrice ?? 0),
+    category: String(raw.category ?? ''),
+    rating: Number(raw.rating ?? 0),
+    reviews: Number(raw.reviews ?? 0),
+    inStock: raw.inStock !== false,
+    onSale: raw.onSale === true,
+    active: raw.active === true,
     id,
     image: safeImageSrc(rawPrimaryImage),
     images: sanitizedImages,
@@ -75,7 +84,7 @@ function normalizeProductDoc(id: string, raw: Record<string, unknown>): Product 
  */
 async function fetchProducts(filters: ProductFilters = {}): Promise<Product[]> {
   try {
-    logger.debug('[useProducts] Fetching products', filters);
+    logger.debug('[useProducts] Fetching products', { ...filters });
 
     let q = query(collection(db, 'products'), where('active', '==', true));
 

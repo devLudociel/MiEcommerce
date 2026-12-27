@@ -234,7 +234,7 @@ export function trackSearch(searchTerm: string) {
 /**
  * Track newsletter signup
  */
-export function trackNewsletterSignup(email: string) {
+export function trackNewsletterSignup(_email: string) {
   if (!window.gtag) return;
 
   window.gtag('event', 'sign_up', {

@@ -51,7 +51,7 @@ export async function getActiveBundleDiscounts(): Promise<BundleDiscount[]> {
       .map((doc) => ({
         id: doc.id,
         ...doc.data(),
-      }))
+      } as BundleDiscount))
       .filter((d) => {
         // Filtrar por fechas válidas
         const startDate = d.startDate?.toDate?.() || new Date(0);

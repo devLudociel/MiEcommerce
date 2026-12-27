@@ -1,7 +1,7 @@
 // src/components/admin/AdminFAQsPanel.tsx
 // Panel de administración para FAQs (Preguntas Frecuentes)
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Plus,
   Edit2,
@@ -37,7 +37,6 @@ import {
   updateCategory,
   deleteCategory,
   migrateDefaultFAQs,
-  DEFAULT_CATEGORIES,
 } from '../../lib/faqs';
 
 export default function AdminFAQsPanel() {
@@ -91,6 +90,7 @@ export default function AdminFAQsPanel() {
       }, 5000);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [error, success]);
 
   // ============================================================================

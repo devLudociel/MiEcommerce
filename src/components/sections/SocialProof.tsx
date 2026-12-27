@@ -3,8 +3,8 @@ import { useState, useEffect } from 'react';
 import {
   getActiveTestimonials,
   getActiveStats,
-  type Testimonial,
-  type SocialStat,
+
+
 } from '../../lib/testimonials';
 import {
   getApprovedReviews,
@@ -68,7 +68,7 @@ export default function SocialProof() {
   const [currentTestimonial, setCurrentTestimonial] = useState(0);
   const [testimonials, setTestimonials] = useState(defaultTestimonials);
   const [stats, setStats] = useState(defaultStats);
-  const [isLoading, setIsLoading] = useState(true);
+  const [, setIsLoading] = useState(true);
 
   // Load data from Firebase
   useEffect(() => {

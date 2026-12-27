@@ -248,7 +248,7 @@ export function unifyTarjetasPresentacionProducts(
     throw new Error('Debes enviar al menos un producto para unificar');
   }
 
-  const first = products[0];
+  const first = products[0]!;
 
   const allRulesRaw = products.flatMap((product) => extractProductRules(product));
 
@@ -274,9 +274,9 @@ export function unifyTarjetasPresentacionProducts(
   }
 
   const rules = [...groupedRules.values()].sort((a, b) => {
-    const acabadoOrder = TARJETAS_ACABADO_OPTIONS.map((option) => option.id);
-    const acabadoA = acabadoOrder.indexOf(a.match.acabado);
-    const acabadoB = acabadoOrder.indexOf(b.match.acabado);
+    const acabadoOrder: string[] = TARJETAS_ACABADO_OPTIONS.map((option) => option.id);
+    const acabadoA = acabadoOrder.indexOf(a.match.acabado ?? '');
+    const acabadoB = acabadoOrder.indexOf(b.match.acabado ?? '');
     const acabadoRankA = acabadoA === -1 ? Number.MAX_SAFE_INTEGER : acabadoA;
     const acabadoRankB = acabadoB === -1 ? Number.MAX_SAFE_INTEGER : acabadoB;
     if (acabadoRankA !== acabadoRankB) return acabadoRankA - acabadoRankB;
@@ -291,7 +291,7 @@ export function unifyTarjetasPresentacionProducts(
 
   const sizeIds = new Set<string>();
   for (const rule of rules) {
-    sizeIds.add(rule.match.size);
+    if (rule.match.size) sizeIds.add(rule.match.size);
   }
 
   const orderedSizeIds = [

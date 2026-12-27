@@ -1,4 +1,3 @@
-import React from 'react';
 import type { ConfiguratorPricing } from '../../../types/configurator';
 
 interface PriceDisplayProps {

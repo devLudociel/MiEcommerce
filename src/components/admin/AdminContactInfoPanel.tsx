@@ -10,7 +10,6 @@ import {
   getPlatformInfo,
   isValidPhone,
   isValidEmail,
-  isValidUrl,
   type ContactInfoInput,
   type SocialLink,
   type ScheduleItem,
@@ -115,11 +114,11 @@ export default function AdminContactInfoPanel() {
   const handleMoveSocialLink = (id: string, direction: 'up' | 'down') => {
     const links = [...contactInfo.socialLinks];
     const index = links.findIndex((l) => l.id === id);
-    if (direction === 'up' && index > 0) {
-      [links[index], links[index - 1]] = [links[index - 1], links[index]];
-    } else if (direction === 'down' && index < links.length - 1) {
-      [links[index], links[index + 1]] = [links[index + 1], links[index]];
-    }
+    const moved = links[index];
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (!moved || !links[target]) return;
+    links.splice(index, 1);
+    links.splice(target, 0, moved);
     // Update order values
     links.forEach((link, i) => (link.order = i));
     handleChange('socialLinks', links);
@@ -151,11 +150,11 @@ export default function AdminContactInfoPanel() {
   const handleMoveScheduleItem = (id: string, direction: 'up' | 'down') => {
     const items = [...contactInfo.schedule];
     const index = items.findIndex((i) => i.id === id);
-    if (direction === 'up' && index > 0) {
-      [items[index], items[index - 1]] = [items[index - 1], items[index]];
-    } else if (direction === 'down' && index < items.length - 1) {
-      [items[index], items[index + 1]] = [items[index + 1], items[index]];
-    }
+    const moved = items[index];
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (!moved || !items[target]) return;
+    items.splice(index, 1);
+    items.splice(target, 0, moved);
     items.forEach((item, i) => (item.order = i));
     handleChange('schedule', items);
   };

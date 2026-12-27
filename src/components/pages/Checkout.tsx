@@ -613,7 +613,18 @@ export default function Checkout() {
         total
       );
     },
-    onSuccess: async (paymentIntentId, completedOrderId) => {
+    onSuccess: async (paymentIntentId, completedOrderId, status) => {
+      if (status !== 'succeeded') {
+        // El webhook confirmará el cobro. No registrar una venta mientras tanto.
+        notify.info('Estamos comprobando tu pago. No vuelvas a pagar.');
+        try {
+          await Promise.race([clearCartAndStorage(), new Promise(resolve => setTimeout(resolve, 3000))]);
+        } catch {
+          logger.warn('[Checkout] No se pudo vaciar el carrito');
+        }
+        window.location.href = '/confirmacion?orderId=' + encodeURIComponent(completedOrderId);
+        return;
+      }
       logger.info('[Checkout] Payment successful', {
         paymentIntentId,
         orderId: completedOrderId,
@@ -745,52 +756,8 @@ export default function Checkout() {
       logger.error('[Checkout] Payment failed', { error: errorMessage });
       notify.error(errorMessage);
       setIsProcessing(false);
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem('checkout:lastOrder');
-      }
     },
   });
-
-  const cancelPendingOrder = useCallback(
-    async (orderIdToCancel: string, key: string) => {
-      if (!orderIdToCancel || !key) {
-        return;
-      }
-
-      try {
-        const token = user ? await user.getIdToken() : null;
-        const response = await fetch('/api/cancel-order', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            orderId: orderIdToCancel,
-            idempotencyKey: key,
-            reason: 'payment_failed',
-          }),
-        });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          logger.warn('[Checkout] Failed to auto-cancel pending order', {
-            orderId: orderIdToCancel,
-            status: response.status,
-            body: errorText,
-          });
-        } else {
-          logger.info('[Checkout] Pending order cancelled after payment failure', {
-            orderId: orderIdToCancel,
-          });
-        }
-      } catch (error) {
-        logger.error('[Checkout] Error cancelling pending order', error);
-      }
-    },
-    [user]
-  );
 
   // PERFORMANCE: Memoize coupon handlers
   const handleApplyCoupon = useCallback(async () => {
@@ -913,8 +880,6 @@ export default function Checkout() {
     logger.info('[Checkout] Placing order', { total, itemCount: cart.items.length });
     setIsProcessing(true);
 
-    let cleanupOrderId: string | null = null;
-    let cleanupIdempotency: string | null = null;
 
     try {
       const resolvedBillingInfo = useSameAddress
@@ -1030,8 +995,20 @@ export default function Checkout() {
         totals,
         orderAccessToken: newOrderAccessToken,
       } = await response.json();
-      const resolvedOrderAccessToken =
+
+      // Un reintento reutiliza el pedido. La API solo entrega la clave de invitado al crearlo.
+      let resolvedOrderAccessToken =
         typeof newOrderAccessToken === 'string' ? newOrderAccessToken : null;
+      if (!resolvedOrderAccessToken && !user) {
+        try {
+          const previous = JSON.parse(sessionStorage.getItem('checkout:lastOrder') || 'null');
+          if (previous?.id === newOrderId && typeof previous.accessKey === 'string') {
+            resolvedOrderAccessToken = previous.accessKey;
+          }
+        } catch {
+          logger.warn('[Checkout] No se pudo recuperar el pedido de invitado.');
+        }
+      }
       const resolvedTotals = totals || {
         subtotal: orderData.subtotal,
         shippingCost: orderData.shippingCost,
@@ -1041,8 +1018,6 @@ export default function Checkout() {
       };
       setOrderId(newOrderId);
       setOrderAccessToken(resolvedOrderAccessToken);
-      cleanupOrderId = newOrderId;
-      cleanupIdempotency = idempotencyKey;
 
       if (typeof window !== 'undefined') {
         const fallbackOrder = {
@@ -1076,14 +1051,9 @@ export default function Checkout() {
         );
 
         if (!paymentResult.success) {
-          await cancelPendingOrder(newOrderId, idempotencyKey);
-          cleanupOrderId = null;
-          cleanupIdempotency = null;
           throw new Error(paymentResult.error || 'Error procesando pago');
         }
         clearCheckoutToken();
-        cleanupOrderId = null;
-        cleanupIdempotency = null;
         // El onSuccess del hook maneja el resto (notificación, carrito y redirección)
       } else {
         clearCheckoutToken();
@@ -1100,14 +1070,6 @@ export default function Checkout() {
           ? error.message
           : 'Hubo un error al procesar tu pedido. Por favor, intenta de nuevo.';
       notify.error(errorMessage);
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem('checkout:lastOrder');
-      }
-      if (cleanupOrderId && cleanupIdempotency) {
-        await cancelPendingOrder(cleanupOrderId, cleanupIdempotency);
-        cleanupOrderId = null;
-        cleanupIdempotency = null;
-      }
     } finally {
       setIsProcessing(false);
     }
@@ -1135,7 +1097,6 @@ export default function Checkout() {
     clearCartAndStorage,
     shippingValidation,
     securePayment,
-    cancelPendingOrder,
   ]);
 
   if (authLoading || isCartSyncing) {

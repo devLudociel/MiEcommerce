@@ -265,6 +265,7 @@ export async function moveFAQUp(faqId: string): Promise<void> {
   if (index > 0) {
     const prevFaq = faqs[index - 1];
     const currentFaq = faqs[index];
+    if (!currentFaq || !prevFaq) return;
 
     await Promise.all([
       updateFAQ(currentFaq.id, { order: prevFaq.order }),
@@ -280,6 +281,7 @@ export async function moveFAQDown(faqId: string): Promise<void> {
   if (index < faqs.length - 1) {
     const nextFaq = faqs[index + 1];
     const currentFaq = faqs[index];
+    if (!currentFaq || !nextFaq) return;
 
     await Promise.all([
       updateFAQ(currentFaq.id, { order: nextFaq.order }),
@@ -420,7 +422,7 @@ export async function migrateDefaultFAQs(): Promise<void> {
   console.log('Creating default FAQs...');
   for (let i = 0; i < DEFAULT_FAQS.length; i++) {
     await createFAQ({
-      ...DEFAULT_FAQS[i],
+      ...DEFAULT_FAQS[i]!,
       order: i,
     });
   }

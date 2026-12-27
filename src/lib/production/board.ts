@@ -27,6 +27,7 @@ export interface Plan {
   status: Status;
 }
 export interface Job extends Plan {
+  notice?: string;
   stage?: Stage;
   productSlug?: string;
   approvedAt?: string | null;
@@ -103,9 +104,9 @@ type Item = {
 };
 type RecordData = {
   customerPhone?: string;
-  shippingInfo?: { phone?: string; firstName?: string };
+  shippingInfo?: { phone?: string; fullName?: string; firstName?: string };
   items?: Item[];
-  source?: string;
+  source?: string;readyNotice?:string;
   promisedDate?: unknown;
   deliveryMode?: DeliveryMode;
   paymentStatus?: string;
@@ -136,10 +137,10 @@ export function toJobs(orderId: string, version: string, data: RecordData): Job[
         version,
         itemIndex,
         productSlug: item.productSlug,
-        stage: currentStage(item),
+        notice:data.readyNotice,stage: currentStage(item),
         approvedAt: item.approvedAt,
         phone: data.shippingInfo?.phone || data.customerPhone,
-        customer: data.shippingInfo?.firstName,
+        customer: data.shippingInfo?.firstName || data.shippingInfo?.fullName,
         quantity,
         machine,
         suggested,
@@ -200,7 +201,7 @@ export function loadFor(jobs: Job[], day: string) {
   };
 }
 export function attention(j: Job, today: string) {
-  if (j.status === 'ready') return '';
+  if (j.status === 'ready') return j.notice==='manual'?'Avisar al cliente':['failed','pending'].includes(j.notice||'')?'Revisar aviso':'';
   if (j.due && j.due < today) return 'Plazo vencido';
   if (j.due && j.day > j.due) return 'Fuera de plazo';
   if (j.day && j.day < today) return 'Reprogramar';

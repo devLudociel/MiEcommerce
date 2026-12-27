@@ -5,7 +5,7 @@
  * This allows us to wrap slot content with React ErrorBoundary
  */
 
-import React, { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import ErrorBoundary from '../ErrorBoundary';
 
 interface Props {

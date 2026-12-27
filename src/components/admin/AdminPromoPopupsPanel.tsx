@@ -1,7 +1,7 @@
 // src/components/admin/AdminPromoPopupsPanel.tsx
 // Panel de administración para popups promocionales
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Plus,
   Edit2,
@@ -10,16 +10,10 @@ import {
   EyeOff,
   Copy,
   Sparkles,
-  BarChart3,
-  Calendar,
   MousePointerClick,
-  X as XIcon,
-  Monitor,
-  Smartphone,
   ChevronDown,
   ChevronUp,
   Save,
-  AlertTriangle,
 } from 'lucide-react';
 import {
   type PromoPopup,

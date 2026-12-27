@@ -57,7 +57,7 @@ function getPendingDesignItems(
     .map((item) => ({
       // Los pedidos guardados llevan `name`; OrderItem tipa `productName` — aceptar ambos
       name: String(
-        (item as Record<string, unknown>).name ?? item.productName ?? 'Producto personalizado'
+        ('name' in item ? item.name : undefined) ?? item.productName ?? 'Producto personalizado'
       ),
       quantity: Number(item.quantity ?? 1),
     }));

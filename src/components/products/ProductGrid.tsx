@@ -8,7 +8,7 @@ interface Product {
   description: string;
   basePrice: number;
   images: string[];
-  attributes: { attributeId: string; value: string }[];
+  attributes?: { attributeId: string; value: string }[];
   tags: string[];
   featured: boolean;
   slug: string;

@@ -67,6 +67,7 @@ function writeCompareItems(items: CompareItem[]) {
 export function addToCompare(item: CompareItem): boolean {
   const items = readCompareItems();
   const sanitizedItem = sanitizeCompareItems([item])[0];
+  if (!sanitizedItem) return false;
 
   // Check if already in list
   if (items.some((i) => i.id === sanitizedItem.id)) {

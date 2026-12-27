@@ -84,6 +84,7 @@ export default function PromoPopupDisplay() {
         }
       }
     }
+    return undefined;
   }, [authLoading, user, popups, currentPath, showPopup]);
 
   const handleDismiss = useCallback(() => {

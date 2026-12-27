@@ -9,7 +9,7 @@
  * - Responsive image support
  */
 
-import { memo, useState, useCallback, ImgHTMLAttributes } from 'react';
+import { memo, useState, useCallback, type ImgHTMLAttributes } from 'react';
 
 interface OptimizedImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'loading'> {
   src: string;

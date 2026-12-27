@@ -13,7 +13,6 @@
  * ```
  */
 
-import React from 'react';
 
 interface LoadingSpinnerProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Plus, Save, Loader } from 'lucide-react';
+import { Sparkles, Plus, Loader } from 'lucide-react';
 import { logger } from '../../lib/logger';
 import { notify } from '../../lib/notifications';
 

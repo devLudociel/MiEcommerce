@@ -604,7 +604,7 @@ const SpecialOffers: React.FC<SpecialOffersProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {displayOffers
               .filter((offer) => !offer.featured)
-              .map((offer, index) => {
+              .map((offer) => {
                 const urgencyClasses = getUrgencyClasses(
                   offer.urgencyLevel,
                   offer.stock,

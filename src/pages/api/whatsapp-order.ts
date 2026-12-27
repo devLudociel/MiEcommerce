@@ -19,6 +19,7 @@ async function getGoogleAccessToken(svc: Record<string, string>): Promise<string
   })).toString('base64url');
 
   const signingInput = `${header}.${payload}`;
+  if (!svc.private_key) throw new Error("Falta la clave de la cuenta de servicio");
   const privateKey = svc.private_key.replace(/\\n/g, '\n');
 
   const signer = crypto.createSign('RSA-SHA256');

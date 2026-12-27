@@ -45,12 +45,6 @@ function staticToSlide(slide: HeroSlide): SlideData {
   };
 }
 
-// Tarjetas decorativas del lado derecho
-const PRODUCT_CARDS = [
-  { label: 'Camiseta personalizada', tag: 'TEXTIL · DTF' },
-  { label: 'Grabado láser', tag: 'MADERA · METACRILATO' },
-  { label: 'Taza sublimada', tag: 'SUBLIMACIÓN · 11oz' },
-];
 
 const HeroCarousel = memo(() => {
   const [slides, setSlides] = useState<SlideData[]>(() => heroSlides.map(staticToSlide));
@@ -107,7 +101,6 @@ const HeroCarousel = memo(() => {
   if (!slide) return null;
 
   // Usa la imagen del slide actual como fondo de la tarjeta principal
-  const cardImages = slides.slice(0, 3).map((s) => s.backgroundImage);
 
   return (
     <section
@@ -158,7 +151,7 @@ const HeroCarousel = memo(() => {
                 }}
               >
                 {slide.subtitle && (
-                  <span style={{ display: 'block', fontSize: '55%', fontWeight: 400, color: '#555', marginBottom: '0.15em', letterSpacing: '0.05em', textTransform: 'uppercase', fontFamily: "'Montserrat', 'Montserrat Fallback', system-ui, sans-serif", fontSize: 'clamp(0.7rem, 1.2vw, 0.9rem)' }}>
+                  <span style={{ display: 'block', fontWeight: 400, color: '#555', marginBottom: '0.15em', letterSpacing: '0.05em', textTransform: 'uppercase', fontFamily: "'Montserrat', 'Montserrat Fallback', system-ui, sans-serif", fontSize: 'clamp(0.7rem, 1.2vw, 0.9rem)' }}>
                     {slide.subtitle}
                   </span>
                 )}

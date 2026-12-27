@@ -3,7 +3,6 @@
  * Muestra visualmente la calidad esperada del diseño impreso
  */
 
-import React from 'react';
 import { AlertTriangle, CheckCircle, AlertCircle } from 'lucide-react';
 
 export interface QualityBadgeProps {

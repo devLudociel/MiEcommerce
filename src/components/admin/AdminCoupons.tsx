@@ -73,7 +73,7 @@ export default function AdminCoupons() {
       // Validate with Zod
       const validationResult = await validate(formData);
 
-      if (!validationResult.success) {
+      if (!validationResult.success || !validationResult.data) {
         logger.warn('[AdminCoupons] Validation failed', validationResult.errors);
         return;
       }
@@ -90,7 +90,7 @@ export default function AdminCoupons() {
         endDate: validatedData.expirationDate
           ? (Timestamp.fromDate(validatedData.expirationDate) as any)
           : undefined,
-        active: validatedData.active,
+        active: validatedData.active ?? false,
         createdBy: user.uid,
         minPurchase: validatedData.minPurchase,
         maxDiscount: undefined, // Not in our schema

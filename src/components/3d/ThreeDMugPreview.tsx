@@ -181,7 +181,7 @@ function ProceduralMugModel({
   }, [texture]);
 
   // Auto-rotación
-  useFrame((state, delta) => {
+  useFrame((_state, delta) => {
     if (groupRef.current) {
       groupRef.current.rotation.y += delta * 0.15;
     }
@@ -552,7 +552,7 @@ function GLBModel({
           });
 
           // Asignar material(es) nuevo(s)
-          mesh.material = Array.isArray(mesh.material) ? newMaterials : newMaterials[0];
+          mesh.material = Array.isArray(mesh.material) ? newMaterials : (newMaterials[0] ?? mesh.material);
 
           // Habilitar sombras
           mesh.castShadow = true;
@@ -582,7 +582,7 @@ function GLBModel({
                 if (mat instanceof THREE.Material) {
                   mat.dispose();
                   // Dispose textures
-                  if (mat.map) mat.map.dispose();
+                  if ('map' in mat && mat.map instanceof THREE.Texture) mat.map.dispose();
                   if ('normalMap' in mat && mat.normalMap)
                     (mat.normalMap as THREE.Texture).dispose();
                   if ('roughnessMap' in mat && mat.roughnessMap)
@@ -600,7 +600,7 @@ function GLBModel({
   }, [scene]);
 
   // Auto-rotación
-  useFrame((state, delta) => {
+  useFrame((_state, delta) => {
     if (groupRef.current) {
       groupRef.current.rotation.y += delta * 0.15;
     }

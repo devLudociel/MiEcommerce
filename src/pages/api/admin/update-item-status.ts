@@ -1,3 +1,5 @@
+import {productionEvent} from '../../../lib/production/history';
+import {notifyReady} from '../../../lib/orders/readyNotice';
 import {workshopCollection} from '../../../lib/production/trial';
 import { stageUpdate, currentStage } from '../../../lib/production/stages';
 import type { APIRoute } from 'astro';
@@ -98,14 +100,16 @@ export const POST: APIRoute = async ({ request }) => {
     };
 
     // Save back to Firestore
+    const log=productionEvent(orderData,updatedItems,[itemIndex]);
     await orderRef.update(
       {
-        items: updatedItems,
+        ...log,items: updatedItems,
         updatedAt: new Date(),
       },
       { lastUpdateTime: orderDoc.updateTime! }
     );
 
+    if("readyNotice" in log&&log.readyNotice==="pending")await notifyReady(orderRef);
     return new Response(
       JSON.stringify({
         success: true,

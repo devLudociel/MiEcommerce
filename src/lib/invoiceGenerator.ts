@@ -1,11 +1,13 @@
 // src/lib/invoiceGenerator.ts
-import type { TDocumentDefinitions } from 'pdfmake/interfaces';
+import type { TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
 import type { OrderData, OrderItem, ShippingInfo, BillingInfo } from '../types/firebase';
 import type { Timestamp } from 'firebase/firestore';
 
 // Extended order type for invoice generation (includes optional Firestore fields)
-interface ExtendedOrderData extends Partial<OrderData> {
-  items?: OrderItem[];
+type InvoiceItem = OrderItem & { name?: string; price?: number; lineTotal?: number };
+
+interface ExtendedOrderData {
+  items?: InvoiceItem[];
   shippingInfo?: ShippingInfo;
   billingInfo?: BillingInfo;
   paymentInfo?: { method?: string };
@@ -50,13 +52,12 @@ export function generateInvoiceDefinition(data: InvoiceData): TDocumentDefinitio
   // Cast to extended type for safe property access
   const extOrder = order as ExtendedOrderData;
 
-  const items: OrderItem[] = Array.isArray(extOrder.items) ? extOrder.items : [];
-  const shipping: Partial<ShippingInfo> = extOrder.shippingInfo || {};
+  const items: InvoiceItem[] = Array.isArray(extOrder.items) ? extOrder.items : [];
+  const shipping: Partial<ShippingInfo> & { fullName?: string } = extOrder.shippingInfo || {};
   const billing: Partial<BillingInfo> = extOrder.billingInfo || {};
   const subtotal = Number(extOrder.subtotal ?? 0);
   const shippingCost = Number(extOrder.shippingCost ?? 0);
   const tax = Number(extOrder.tax ?? 0);
-  const taxType = extOrder.taxType || 'IVA';
   const taxLabel = extOrder.taxLabel || 'IVA (21%)';
   const total = Number(extOrder.total ?? 0);
 
@@ -155,7 +156,7 @@ export function generateInvoiceDefinition(data: InvoiceData): TDocumentDefinitio
       {
         stack: [
           {
-            text: billing?.fiscalName || `${shipping?.fullName ?? 'N/A'}`,
+            text: billing?.fiscalName || `${shipping.fullName || [shipping.firstName, shipping.lastName].filter(Boolean).join(' ') || 'N/A'}`,
             style: 'customerName',
           },
           billing?.nifCif
@@ -190,19 +191,12 @@ export function generateInvoiceDefinition(data: InvoiceData): TDocumentDefinitio
               { text: 'Precio Unit.', style: 'tableHeader', alignment: 'right' },
               { text: 'Total', style: 'tableHeader', alignment: 'right' },
             ],
-            ...items.map((item: OrderItem & Record<string, unknown>) => {
-              const name = item.productName || (item as any).name || 'Producto';
+            ...items.map((item): TableCell[] => {
+              const name = item.productName || item.name || 'Producto';
               const variantName = item.variantName;
               const qty = Number(item.quantity || 0);
-              const explicitUnitPrice = Number(
-                item.unitPrice ??
-                  (item as any).price ??
-                  (item as any).unitPrice ??
-                  0
-              );
-              const lineTotal = Number(
-                (item as any).lineTotal ?? item.totalPrice ?? (item as any).totalPrice ?? 0
-              );
+              const explicitUnitPrice = Number(item.unitPrice ?? item.price ?? 0);
+              const lineTotal = Number(item.lineTotal ?? item.totalPrice ?? 0);
               const price =
                 Number.isFinite(explicitUnitPrice) && explicitUnitPrice > 0
                   ? explicitUnitPrice
@@ -213,8 +207,8 @@ export function generateInvoiceDefinition(data: InvoiceData): TDocumentDefinitio
                 {
                   stack: [
                     { text: name, style: 'itemName' },
-                    variantName ? { text: `Variante: ${variantName}`, style: 'itemVariant' } : {},
-                    item.customization ? { text: 'Personalizado', style: 'itemCustom' } : {},
+                    ...(variantName ? [{ text: `Variante: ${variantName}`, style: 'itemVariant' }] : []),
+                    ...(item.customization ? [{ text: 'Personalizado', style: 'itemCustom' }] : []),
                   ],
                 },
                 { text: String(qty), alignment: 'center' },

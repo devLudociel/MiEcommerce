@@ -67,7 +67,7 @@ export const ProductInfo = memo(function ProductInfo({
   const currentVariant = variants[selectedVariant] || variants[0];
 
   const stockStatus = useMemo(() => {
-    const stock = currentVariant.stock;
+    const stock = currentVariant?.stock ?? 0;
     if (stock === 0) {
       return { text: 'Agotado', color: 'text-red-500', bg: 'bg-red-100' };
     } else if (stock < 5) {
@@ -76,7 +76,9 @@ export const ProductInfo = memo(function ProductInfo({
       return { text: `Últimas ${stock} unidades`, color: 'text-yellow-600', bg: 'bg-yellow-100' };
     }
     return { text: 'En stock', color: 'text-green-500', bg: 'bg-green-100' };
-  }, [currentVariant.stock]);
+  }, [currentVariant?.stock]);
+
+  if (!currentVariant) return <p role="status">Producto sin variantes disponibles.</p>;
 
   const hasDiscount =
     currentVariant.originalPrice && currentVariant.originalPrice > currentVariant.price;

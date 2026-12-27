@@ -75,7 +75,7 @@ export const POST: APIRoute = async ({ request }) => {
     const existingQuery = await subscribersRef.where('email', '==', emailLower).limit(1).get();
 
     if (!existingQuery.empty) {
-      const existingDoc = existingQuery.docs[0];
+      const existingDoc = existingQuery.docs[0]!;
       const existingData = existingDoc.data();
 
       // If previously unsubscribed, reactivate

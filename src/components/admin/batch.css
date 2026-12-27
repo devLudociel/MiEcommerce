@@ -1,0 +1,108 @@
+.ia-batch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 14px;
+  background: #f1eafa;
+  color: #381c4a;
+  border-radius: 15px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.ia-batch > div,
+.ia-batch button,
+.ia-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ia-batch button {
+  background: white;
+  border: 1px solid #daccdf;
+  border-radius: 22px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ia-batch .ia-advance {
+  background: #41163f;
+  color: white;
+}
+.ia-batch p {
+  width: 100%;
+  font-weight: 700;
+}
+.ia-batch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+}
+
+.ia-batch-row:has(> .ia-pick input:checked) {
+  background: #f7f1ff;
+  border-radius: 12px;
+}
+.ia-batch-row > .ia-piece,
+.wb .ia-batch-row > .wb-row {
+  min-width: 0;
+  flex: 1;
+}
+.ia-pick {
+  flex: none;
+  padding: 8px;
+  justify-content: center;
+  cursor: pointer;
+}
+.ia-pick input {
+  width: 20px;
+  height: 20px;
+  accent-color: #68288c;
+  cursor: pointer;
+}
+.ia-pick:has(small) {
+  width: 78px;
+  text-align: center;
+  line-height: 1.15;
+  cursor: default;
+}
+.ia-pick small,
+.wb .ia-pick small {
+  font-size: 11px;
+  color: #664e72;
+}
+.wb-list .ia-batch-row + .ia-batch-row {
+  border-top: 1px solid #e8e1eb;
+}
+.ia-batch-row + .ia-batch-row {
+  margin-top: 0 !important;
+}
+@media (max-width: 600px) {
+  .ia-pick:has(small) {
+    width: 60px;
+    padding: 4px;
+  }
+  .ia-batch-row {
+    gap: 1px;
+  }
+  .ia-batch-row > .ia-piece {
+    padding: 9px;
+  }
+  .ia-batch-row .ia-piece > summary {
+    grid-template-columns: minmax(0, 1fr) 14px;
+  }
+  .ia-batch-row .ia-piece > summary img {
+    display: none;
+  }
+  .ia-batch-row .ia-piece > summary em {
+    grid-column: 1;
+  }
+  .ia-batch-row .ia-piece > summary:after {
+    grid-column: 2;
+  }
+  .wb .ia-batch-row > .wb-row {
+    padding: 12px 6px;
+  }
+}

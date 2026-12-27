@@ -20,7 +20,6 @@ import {
   Mail,
   Clock,
   CheckCircle,
-  XCircle,
   Trash2,
   Eye,
   X,
@@ -172,7 +171,7 @@ export default function AdminSupportPanel() {
     const confirmed = await confirm({
       title: '¿Eliminar mensaje?',
       message: 'Esta acción no se puede deshacer. El mensaje se eliminará permanentemente.',
-      type: 'danger',
+      type: 'error',
       confirmText: 'Eliminar',
       cancelText: 'Cancelar',
     });

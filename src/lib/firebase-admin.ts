@@ -22,7 +22,7 @@ export function getAdminApp(): App {
   if (adminApp) return adminApp;
 
   const apps = getApps();
-  if (apps && apps.length > 0) {
+  if (apps?.[0]) {
     adminApp = apps[0];
     return adminApp;
   }

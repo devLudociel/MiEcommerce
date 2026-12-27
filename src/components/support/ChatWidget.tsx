@@ -124,6 +124,7 @@ export default function ChatWidget() {
       }, 10000); // Show after 10 seconds
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, []);
 
   // Close widget when clicking outside

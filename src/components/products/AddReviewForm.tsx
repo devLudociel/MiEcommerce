@@ -6,7 +6,7 @@ import AccessibleModal from '../common/AccessibleModal';
 
 interface AddReviewFormProps {
   productId: string;
-  onReviewAdded: () => void;
+  onReviewAdded?: () => void;
 }
 
 export default function AddReviewForm({ productId, onReviewAdded }: AddReviewFormProps) {
@@ -97,7 +97,7 @@ export default function AddReviewForm({ productId, onReviewAdded }: AddReviewFor
       setComment('');
       setRating(5);
       setHasReviewed(true);
-      onReviewAdded();
+      onReviewAdded?.();
     } catch (error) {
       console.error('Error enviando review:', error);
       showModal(

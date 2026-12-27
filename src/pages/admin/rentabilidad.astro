@@ -1,0 +1,12 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import RequireAdmin from '../../components/auth/RequireAdmin';
+import Finance from '../../components/admin/Finance';
+---
+
+<BaseLayout title="Rentabilidad y estadísticas">
+  <RequireAdmin client:only="react">
+    <!-- PERFORMANCE: Load orders list when browser is idle -->
+    <Finance client:only="react" />
+  </RequireAdmin>
+</BaseLayout>

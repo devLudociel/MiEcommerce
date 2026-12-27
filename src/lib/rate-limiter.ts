@@ -54,7 +54,7 @@ function getRequestIdentifier(request: Request): string {
   // Fallback to IP address
   const forwardedFor = request.headers.get('x-forwarded-for');
   const realIp = request.headers.get('x-real-ip');
-  const ip = forwardedFor?.split(',')[0].trim() || realIp || 'unknown';
+  const ip = forwardedFor?.split(',')[0]?.trim() || realIp || 'unknown';
 
   return `ip_${ip}`;
 }

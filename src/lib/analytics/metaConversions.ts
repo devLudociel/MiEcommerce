@@ -75,7 +75,8 @@ function buildContents(items: OrderItem[]): Array<{ id: string; quantity: number
   return contents;
 }
 
-function buildUserData(order: OrderData, orderId: string): StringMap | null {
+type PurchaseOrder = Pick<OrderData, 'analyticsConsent' | 'paymentStatus' | 'shippingInfo' | 'userId' | 'items' | 'total'>;
+function buildUserData(order: PurchaseOrder, orderId: string): StringMap | null {
   const shipping = order.shippingInfo;
   if (!shipping) return null;
 
@@ -98,7 +99,7 @@ function buildUserData(order: OrderData, orderId: string): StringMap | null {
 }
 
 export async function sendMetaPurchaseEvent(params: {
-  order: OrderData;
+  order: PurchaseOrder;
   orderId: string;
   eventId?: string;
   testEventCode?: string;

@@ -154,13 +154,13 @@ function getStepLabel(step: string): string {
 
   if (step.startsWith('option:')) {
     const rawId = step.slice('option:'.length).replace(/[_-]+/g, ' ').trim();
-    const label = rawId ? rawId[0].toUpperCase() + rawId.slice(1) : 'Opción';
+    const label = rawId ? rawId.charAt(0).toUpperCase() + rawId.slice(1) : 'Opción';
     return `Opción: ${label}`;
   }
 
   if (step.startsWith('attribute:')) {
     const rawId = step.slice('attribute:'.length).replace(/[_-]+/g, ' ').trim();
-    const label = rawId ? rawId[0].toUpperCase() + rawId.slice(1) : 'Atributo';
+    const label = rawId ? rawId.charAt(0).toUpperCase() + rawId.slice(1) : 'Atributo';
     return `Atributo: ${label}`;
   }
 
@@ -390,7 +390,7 @@ export default function AdminConfiguratorPanel() {
         );
         if (failures.length) {
           notify.info(failures.slice(0, 2).join(' | '));
-          logger.warn('[AdminConfiguratorPanel] Import partial failures', failures);
+          logger.warn('[AdminConfiguratorPanel] Import partial failures', { failures });
         }
       }
     } catch (err) {

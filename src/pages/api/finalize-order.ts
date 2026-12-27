@@ -12,9 +12,7 @@ import { z } from 'zod';
 
 const logger = createScopedLogger('finalize-order');
 
-const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY, {
-  apiVersion: '2024-12-18.acacia',
-});
+const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY);
 
 const finalizeOrderSchema = z.object({
   orderId: z.string().min(1).max(255),
@@ -78,7 +76,7 @@ export const POST: APIRoute = async ({ request }) => {
     // Verify payment intent status with Stripe
     let paymentIntent: Stripe.PaymentIntent;
     try {
-      paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+      paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, { apiVersion: '2024-12-18.acacia' });
     } catch (stripeError: unknown) {
       logger.error('[finalize-order] Error retrieving payment intent', stripeError);
       return new Response(JSON.stringify({ error: 'Error verificando el pago' }), {

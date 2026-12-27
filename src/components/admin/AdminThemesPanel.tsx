@@ -15,7 +15,6 @@ import {
   Eye,
   ChevronDown,
   ChevronUp,
-  GripVertical,
 } from 'lucide-react';
 import type { Theme, ThemeCategoryImage, ThemeVariant, CreateThemeInput } from '../../lib/themes';
 import {
@@ -50,7 +49,6 @@ export default function AdminThemesPanel() {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [editingTheme, setEditingTheme] = useState<Theme | null>(null);
   const [expandedThemes, setExpandedThemes] = useState<Record<string, boolean>>({});
 
   // Create form state
@@ -434,7 +432,7 @@ function ThemeCard({
               </h3>
               <p className="text-sm text-gray-500 truncate">
                 {theme.categoryImages?.length || 0} categorías configuradas
-                {theme.priceModifier > 0 && (
+                {theme.priceModifier !== undefined && theme.priceModifier > 0 && (
                   <span className="ml-2 text-green-600">+€{theme.priceModifier.toFixed(2)}</span>
                 )}
               </p>

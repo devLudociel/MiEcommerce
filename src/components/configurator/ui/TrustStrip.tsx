@@ -1,4 +1,3 @@
-import React from 'react';
 import { ShieldCheck, MessageCircle, MapPin } from 'lucide-react';
 
 /**

@@ -1,4 +1,3 @@
-import React from 'react';
 import { AlertTriangle, CheckCircle, Info, XCircle, AlertCircle } from 'lucide-react';
 import type { ImageQualityResult } from '../../lib/validation/imageQualityValidator';
 

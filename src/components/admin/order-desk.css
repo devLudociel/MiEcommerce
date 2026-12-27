@@ -1,0 +1,340 @@
+.ia-list,
+.ia-desk {
+  background: #f8f6fa;
+  color: #321b3c;
+  padding: 26px 0 64px;
+}
+.ia-list > .container,
+.ia-desk > .container {
+  max-width: 1220px;
+  width: 92%;
+  padding: 0;
+}
+.ia-list-head,
+.ia-list-head form,
+.ia-filter,
+.ia-guest,
+.ia-guest button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ia-list-head {
+  justify-content: space-between;
+}
+.ia-list-head h1,
+.ia-desk h1 {
+  font: 800 clamp(27px, 4vw, 38px) / 1.15 var(--display);
+  letter-spacing: -0.04em;
+}
+.ia-list-head p,
+.ia-guest small {
+  font-size: 13px;
+  color: #685772;
+}
+.ia-list-head form {
+  background: white;
+  border: 1px solid #dcd5e0;
+  border-radius: 30px;
+  padding: 5px 5px 5px 16px;
+  flex-wrap: nowrap;
+  width: min(100%, 450px);
+}
+.ia-list-head input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  font-size: 15px;
+}
+.ia-filter {
+  margin: 18px 0;
+  font-size: 14px;
+}
+.ia-filter button,
+.ia-guest button,
+.ia-list-head button {
+  font-weight: 700;
+  font-size: 14px;
+  padding: 9px 15px;
+  border-radius: 24px;
+  background: white;
+  border: 1px solid #ded7e3;
+}
+.ia-filter button[aria-pressed='true'],
+.ia-list-head button,
+.ia-guest button:first-of-type,
+.ia-list .grid a {
+  background: #391841;
+  color: white;
+}
+.ia-filter button:hover,
+.ia-guest button:hover,
+.ia-list .grid a:hover {
+  background: #68288c;
+  color: white;
+}
+.ia-filter a {
+  margin-left: auto;
+  font-weight: 700;
+}
+.ia-list .shadow-lg,
+.ia-desk .shadow-lg,
+.ia-fold,
+.ia-guest {
+  border: 1px solid #e8e1eb;
+  box-shadow: none;
+  border-radius: 18px;
+  padding: 16px 20px;
+  background: white;
+}
+.ia-list .grid > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ia-list .grid select {
+  max-width: 100%;
+  padding: 5px;
+  font-size: 13px;
+}
+.ia-list .grid .text-cyan-600,
+.ia-desk .text-cyan-600 {
+  color: #63328c;
+}
+.ia-list .grid .flex-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+}
+.ia-list .grid .flex-col select {
+  grid-column: span 2;
+}
+.ia-list .grid .flex-col > * {
+  min-width: 0;
+}
+.ia-guest {
+  margin: 12px 0;
+  gap: 8px;
+}
+.ia-guest strong {
+  margin-right: auto;
+}
+.ia-guest small {
+  flex-basis: 100%;
+}
+.ia-guest input {
+  width: 100%;
+}
+.ia-desk .mb-8 {
+  margin-bottom: 16px;
+}
+.ia-desk .grid > div {
+  min-width: 0;
+}
+.ia-desk .ia-fold {
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.ia-desk summary {
+  cursor: pointer;
+  font-weight: 750;
+  color: #411e51;
+}
+.ia-desk details[open] > summary {
+  margin-bottom: 12px;
+}
+.ia-files {
+  margin-top: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ia-desk .pc {
+  margin: 6px 0;
+  padding: 12px;
+}
+.ia-desk .pc-wa {
+  margin-top: 6px;
+}
+.ia-desk img.w-24 {
+  width: 62px;
+  height: 62px;
+}
+@media (min-width: 768px) {
+  .ia-list .grid {
+    grid-template-columns: 1fr 1.4fr 1.25fr 0.8fr 1.55fr;
+  }
+}
+@media (max-width: 767px) {
+  .ia-list .grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .ia-list .grid .flex-col {
+    grid-column: span 2;
+  }
+  .ia-list .grid .flex-col select {
+    display: none;
+  }
+  .ia-list .grid .flex-col a {
+    align-self: center;
+  }
+  .ia-list .shadow-lg,
+  .ia-desk .shadow-lg,
+  .ia-fold,
+  .ia-guest {
+    padding: 14px;
+  }
+  .ia-guest button,
+  .ia-filter button {
+    font-size: 13px;
+    padding: 9px 11px;
+  }
+  .ia-guest strong {
+    flex-basis: 100%;
+  }
+  .ia-filter {
+    gap: 6px;
+  }
+  .ia-desk .pc select {
+    max-width: 100%;
+  }
+  .ia-list-head input {
+    font-size: 14px;
+  }
+  .ia-list-head form {
+    gap: 6px;
+  }
+}
+
+.ia-piece {
+  border: 1px solid #e8e2ed;
+  background: #fcfbfe;
+  border-radius: 14px;
+  padding: 12px;
+}
+.ia-piece > summary {
+  display: grid;
+  grid-template-columns: 46px 1fr auto 14px;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+}
+.ia-piece > summary::-webkit-details-marker {
+  display: none;
+}
+.ia-piece > summary:after {
+  content: '+';
+  font-size: 20px;
+}
+.ia-piece[open] > summary:after {
+  content: '−';
+}
+.ia-piece > summary img {
+  border-radius: 8px;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.ia-piece > summary span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ia-piece > summary small {
+  display: block;
+  color: #716279;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ia-piece > summary em {
+  padding: 5px 9px;
+  border-radius: 9px;
+  font:
+    700 13px 'DM Shop',
+    sans-serif;
+  background: #eee7fa;
+}
+.ia-piece > summary em[data-stage='ready'] {
+  background: #d6f5e4;
+  color: #125b40;
+}
+.ia-piece > summary em[data-stage='waiting'] {
+  background: #fff0bf;
+  color: #7a4916;
+}
+.ia-desk .oj {
+  margin: 12px 0;
+  padding: 16px 20px;
+}
+.ia-desk .oj ol {
+  margin: 10px 0;
+}
+.ia-desk .oj .oj-top small,
+.ia-desk .oj ol + p + p:not(:last-child) {
+  display: none;
+}
+.ia-desk .oj h2 {
+  font-size: 21px;
+}
+.ia-desk .oj .oj-top a {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.ia-desk .oj p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.ia-desk .mb-8 > a {
+  margin-bottom: 5px;
+}
+.ia-desk .space-y-4:has(> .ia-piece) > .ia-piece {
+  margin-top: 7px;
+}
+.ia-desk .ia-guest small {
+  flex-basis: auto;
+}
+@media (max-width: 700px) {
+  .ia-desk {
+    padding-top: 12px;
+  }
+  .ia-desk .oj {
+    padding: 12px;
+  }
+  .ia-desk .oj .oj-top {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .ia-desk .oj .oj-top a {
+    width: auto;
+    font-size: 12px;
+  }
+  .ia-piece > summary {
+    grid-template-columns: 38px 1fr 14px;
+    gap: 4px 10px;
+  }
+  .ia-piece > summary img {
+    grid-row: span 2;
+  }
+  .ia-piece > summary:after {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .ia-piece > summary em {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .ia-desk .ia-guest {
+    gap: 6px;
+    padding: 10px;
+  }
+  .ia-desk .ia-guest button {
+    padding: 7px 10px;
+  }
+  .ia-desk .ia-guest strong {
+    font-size: 14px;
+  }
+  .ia-desk .mb-8 p {
+    font-size: 14px;
+  }
+}

@@ -38,12 +38,6 @@ export type LogData =
   | null
   | undefined;
 
-/** Extended window interface for dev tools */
-interface WindowWithLogger extends Window {
-  __logger: typeof logger;
-  __setLogLevel: typeof setLogLevel;
-}
-
 interface LoggerConfig {
   level: LogLevel;
   enableTimestamps: boolean;
@@ -94,7 +88,7 @@ const colors = {
 /**
  * Formatea el mensaje con timestamp y color
  */
-function formatMessage(level: string, message: string, color: string): string {
+function formatMessage(message: string): string {
   const timestamp = config.enableTimestamps ? `[${new Date().toLocaleTimeString('es-ES')}]` : '';
 
   const prefix = config.prefix ? `${config.prefix} ` : '';
@@ -119,7 +113,7 @@ export const logger = {
   debug(message: string, data?: LogData): void {
     if (!shouldLog(LogLevel.DEBUG)) return;
 
-    const formattedMessage = formatMessage('DEBUG', message, colors.debug);
+    const formattedMessage = formatMessage(message);
 
     if (config.enableColors && typeof window !== 'undefined') {
       console.log(`%c${formattedMessage}`, `color: ${colors.debug}`, data ?? '');
@@ -134,7 +128,7 @@ export const logger = {
   info(message: string, data?: LogData): void {
     if (!shouldLog(LogLevel.INFO)) return;
 
-    const formattedMessage = formatMessage('INFO', message, colors.info);
+    const formattedMessage = formatMessage(message);
 
     if (config.enableColors && typeof window !== 'undefined') {
       console.log(`%c${formattedMessage}`, `color: ${colors.info}`, data ?? '');
@@ -149,7 +143,7 @@ export const logger = {
   warn(message: string, data?: LogData): void {
     if (!shouldLog(LogLevel.WARN)) return;
 
-    const formattedMessage = formatMessage('WARN', message, colors.warn);
+    const formattedMessage = formatMessage(message);
 
     if (config.enableColors && typeof window !== 'undefined') {
       console.warn(`%c${formattedMessage}`, `color: ${colors.warn}`, data ?? '');
@@ -164,7 +158,7 @@ export const logger = {
   error(message: string, error?: unknown): void {
     if (!shouldLog(LogLevel.ERROR)) return;
 
-    const formattedMessage = formatMessage('ERROR', message, colors.error);
+    const formattedMessage = formatMessage(message);
 
     if (config.enableColors && typeof window !== 'undefined') {
       console.error(`%c${formattedMessage}`, `color: ${colors.error}`);
@@ -189,7 +183,7 @@ export const logger = {
   success(message: string, data?: LogData): void {
     if (!shouldLog(LogLevel.INFO)) return;
 
-    const formattedMessage = formatMessage('SUCCESS', message, colors.success);
+    const formattedMessage = formatMessage(message);
 
     if (config.enableColors && typeof window !== 'undefined') {
       console.log(`%c${formattedMessage}`, `color: ${colors.success}`, data ?? '');
@@ -301,9 +295,7 @@ export const debug = {
 
 // Exponer logger en window para debugging (solo dev)
 if (isDevelopment && typeof window !== 'undefined') {
-  const windowWithLogger = window as WindowWithLogger;
-  windowWithLogger.__logger = logger;
-  windowWithLogger.__setLogLevel = setLogLevel;
+  Object.assign(window, { __logger: logger, __setLogLevel: setLogLevel });
 
   console.log(
     '%c🔍 Logger disponible en window.__logger',

@@ -16,6 +16,7 @@ import {
   where,
   limit,
   serverTimestamp,
+  Timestamp,
   setDoc,
   increment,
   orderBy,
@@ -236,7 +237,8 @@ export async function uploadProductImages(
 ): Promise<string[]> {
   try {
     const uploadPromises = files.map((file: File, index: number) => {
-      const varianteName: string = variantes[index];
+      const varianteName = variantes[index];
+      if (!varianteName) throw new Error('Falta el nombre de la variante');
       // 🔄 CAMBIO: productos/ → variants/
       const storageRef: StorageReference = ref(
         storage,
@@ -442,10 +444,7 @@ export async function getSpecialOffers(): Promise<ProductData[]> {
 
     querySnapshot.forEach((doc) => {
       const data = doc.data();
-      offers.push({
-        id: doc.id,
-        ...data,
-      });
+      offers.push({ ...data, id: doc.id } as ProductData);
     });
 
     logger.info(`✅ ${offers.length} ofertas especiales encontradas`);
@@ -464,10 +463,7 @@ export async function getSpecialOffers(): Promise<ProductData[]> {
 // Import type definitions from centralized types file
 import type {
   OrderData,
-  OrderItem,
   TrackingEvent,
-  ShippingInfo,
-  PaymentInfo,
 } from '../types/firebase';
 export type {
   OrderData,
@@ -569,7 +565,7 @@ export async function getUserOrdersPaginated(
       docs.pop();
     }
 
-    const lastVisible = docs.length > 0 ? docs[docs.length - 1] : null;
+    const lastVisible = docs.at(-1) ?? null;
 
     logger.info(`✅ ${orders.length} pedidos cargados (página), hasMore: ${hasMore}`);
     return { orders, hasMore, lastVisible };
@@ -609,7 +605,7 @@ export async function updateOrderTracking(
     trackingUrl?: string;
     estimatedDelivery?: Date;
   },
-  userId?: string
+  _userId?: string
 ): Promise<boolean> {
   try {
     const docRef = doc(db, 'orders', orderId);
@@ -657,8 +653,8 @@ export async function addTrackingEvent(
 
     const newEvent: TrackingEvent = {
       ...event,
-      timestamp: serverTimestamp(),
-      updatedBy: userId,
+      timestamp: Timestamp.now(),
+      ...(userId ? { updatedBy: userId } : {}),
     };
 
     const updatedHistory = [...currentHistory, newEvent];
@@ -669,7 +665,7 @@ export async function addTrackingEvent(
       updatedAt: serverTimestamp(),
     });
 
-    logger.info('✅ Evento de tracking agregado:', orderId, event.status);
+    logger.info('✅ Evento de tracking agregado:', { orderId, status: event.status });
     return true;
   } catch (error) {
     logger.error('❌ Error agregando evento de tracking:', error);
@@ -1024,7 +1020,7 @@ export async function batchGetProductReviewStats(
     });
 
     // Calculate average ratings
-    statsMap.forEach((stats, productId) => {
+    statsMap.forEach((stats) => {
       if (stats.totalReviews === 0) return;
 
       let totalRating = 0;
@@ -1208,7 +1204,7 @@ export async function getWalletTransactions(
 // 🎟️ FUNCIONES PARA CUPONES
 // ============================================
 
-import type { Coupon, CouponUsage } from '../types/firebase';
+import type { Coupon } from '../types/firebase';
 export type { Coupon, CouponUsage } from '../types/firebase';
 
 /**
@@ -1234,7 +1230,7 @@ export async function validateCoupon(
       return { valid: false, error: 'Cupón no válido' };
     }
 
-    const couponDoc = querySnapshot.docs[0];
+    const couponDoc = querySnapshot.docs[0]!;
     const coupon = { id: couponDoc.id, ...couponDoc.data() } as Coupon;
 
     // Verificar fecha de expiración
@@ -1373,7 +1369,7 @@ export async function createCoupon(
     logger.info('🧹 [v3-FINAL] Datos limpios:', cleanData);
     logger.info(
       '🔍 [v3-FINAL] Campos undefined restantes:',
-      Object.entries(cleanData).filter(([k, v]) => v === undefined).length
+      Object.entries(cleanData).filter(([, v]) => v === undefined).length
     );
 
     const docRef = await addDoc(collection(db, 'coupons'), cleanData);

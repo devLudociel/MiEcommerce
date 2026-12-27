@@ -8,7 +8,7 @@ import AccessibleModal from '../common/AccessibleModal';
 
 export default function ProductsSection() {
   // Fetch products with React Query
-  const { data: products = [], isLoading: loading, error: queryError } = useProducts({
+  const { data: products = [], isLoading: loading, refetch, error: queryError } = useProducts({
     limit: 6,
     excludeReadyMade: true,
   });
@@ -99,7 +99,7 @@ export default function ProductsSection() {
       logger.info('🎉 Productos de ejemplo creados!');
 
       // Recargar productos
-      loadProducts();
+      await refetch();
     } catch (err) {
       logger.error('❌ Error creando productos:', err);
       const errorMessage = err instanceof Error ? err.message : 'Error desconocido';
@@ -167,7 +167,7 @@ export default function ProductsSection() {
               <div className="error-box">
                 <strong>Error:</strong> {error}
               </div>
-              <button onClick={loadProducts} className="btn btn-primary mt-4">
+              <button onClick={() => void refetch()} className="btn btn-primary mt-4">
                 Intentar de nuevo
               </button>
             </div>

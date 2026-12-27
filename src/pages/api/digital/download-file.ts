@@ -114,7 +114,8 @@ export const POST: APIRoute = async ({ request }) => {
       if (urlParts.length < 2) {
         throw new Error('Invalid file URL format');
       }
-      const encodedPath = urlParts[1].split('?')[0];
+      const encodedPath = urlParts[1]?.split('?')[0];
+          if (!encodedPath) throw new Error('Ruta de descarga vacía');
       filePath = decodeURIComponent(encodedPath);
     } else {
       return new Response(JSON.stringify({ error: 'Archivo sin ruta válida' }), {
@@ -178,7 +179,7 @@ export const POST: APIRoute = async ({ request }) => {
     });
 
     // Return the file as a blob
-    return new Response(fileBuffer, {
+    return new Response(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         'Content-Type': file.fileType || 'application/octet-stream',

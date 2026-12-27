@@ -360,7 +360,7 @@ it.each([
       expect(createIntent).toHaveBeenCalledTimes(1);
       expect(createIntent).toHaveBeenCalledWith(
         expect.objectContaining({ amount: Math.round(total * 100), currency: 'eur' }),
-        { idempotencyKey: 'pi_' + id }
+        { apiVersion: '2024-12-18.acacia', idempotencyKey: 'pi_' + id }
       );
       const order = db.data.orders[id];
       expect(order.total).toBe(total);

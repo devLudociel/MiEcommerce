@@ -65,7 +65,7 @@ export default function LandingGallery({ items }: LandingGalleryProps) {
         </div>
 
         {/* Lightbox */}
-        {selectedIndex !== null && (
+        {selectedIndex !== null && items[selectedIndex] && (
           <div
             className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
             onClick={closeLightbox}

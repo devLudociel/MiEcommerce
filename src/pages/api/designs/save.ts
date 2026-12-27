@@ -34,16 +34,16 @@ function extractStoragePath(url: string): string | null {
     return url.replace(/^gs:\/\/[^/]+\//, '');
   }
   const storageMatch = url.match(/^https?:\/\/storage\.googleapis\.com\/[^/]+\/(.+)$/);
-  if (storageMatch) {
-    return decodeURIComponent(storageMatch[1].split('?')[0]);
+  if (storageMatch?.[1]) {
+    return decodeURIComponent(storageMatch[1].split('?')[0] ?? '');
   }
   const firebaseMatch = url.match(/^https?:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/(.+)$/);
-  if (firebaseMatch) {
-    return decodeURIComponent(firebaseMatch[1].split('?')[0]);
+  if (firebaseMatch?.[1]) {
+    return decodeURIComponent(firebaseMatch[1].split('?')[0] ?? '');
   }
   const parts = url.split('/o/');
   if (parts.length < 2) return null;
-  const rawPath = parts[1].split('?')[0];
+  const rawPath = parts[1]?.split('?')[0];
   if (!rawPath) return null;
   return decodeURIComponent(rawPath);
 }
@@ -115,7 +115,7 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
-    const { name, productId, productName, categoryId, designData, previewImage, tags } =
+    const { name, productId, categoryId, designData, previewImage, tags } =
       validationResult.data;
 
     const previewPath = previewImage ? extractStoragePath(previewImage) : null;

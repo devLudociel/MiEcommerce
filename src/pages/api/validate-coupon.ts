@@ -105,7 +105,7 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
-    const couponDoc = couponQuery.docs[0];
+    const couponDoc = couponQuery.docs[0]!;
     const couponData = couponDoc.data();
     const coupon: CouponDocument = {
       id: couponDoc.id,
@@ -133,7 +133,7 @@ export const POST: APIRoute = async ({ request }) => {
     // Validate expiration date
     if (coupon.endDate) {
       const expirationDate =
-        typeof coupon.endDate?.toDate === 'function'
+        typeof coupon.endDate !== 'string' && !(coupon.endDate instanceof Date)
           ? coupon.endDate.toDate()
           : new Date(coupon.endDate);
 
@@ -155,7 +155,7 @@ export const POST: APIRoute = async ({ request }) => {
     // Validate start date
     if (coupon.startDate) {
       const startDate =
-        typeof coupon.startDate?.toDate === 'function'
+        typeof coupon.startDate !== 'string' && !(coupon.startDate instanceof Date)
           ? coupon.startDate.toDate()
           : new Date(coupon.startDate);
 

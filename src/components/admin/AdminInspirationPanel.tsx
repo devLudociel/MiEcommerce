@@ -14,7 +14,7 @@ import {
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { notify } from '../../lib/notifications';
 import { logger } from '../../lib/logger';
-import { Plus, X, Upload, Search, Filter, Edit2, Trash2, Eye, Image } from 'lucide-react';
+import { Plus, X, Upload, Search, Edit2, Trash2, Eye, Image } from 'lucide-react';
 import type { InspirationImage } from '../../types/firebase';
 import { INSPIRATION_CATEGORIES, INSPIRATION_TAGS } from '../../types/firebase';
 

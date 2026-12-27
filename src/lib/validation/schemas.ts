@@ -83,7 +83,7 @@ export const cardPaymentSchema = z.object({
         let sum = 0;
         let isEven = false;
         for (let i = val.length - 1; i >= 0; i--) {
-          let digit = parseInt(val[i], 10);
+          let digit = parseInt(val.charAt(i), 10);
           if (isEven) {
             digit *= 2;
             if (digit > 9) digit -= 9;
@@ -109,7 +109,7 @@ export const cardPaymentSchema = z.object({
     .refine(
       (val) => {
         const [month, year] = val.split('/').map((v) => parseInt(v, 10));
-        if (month < 1 || month > 12) return false;
+        if (month === undefined || year === undefined || month < 1 || month > 12) return false;
         const currentYear = new Date().getFullYear() % 100;
         const currentMonth = new Date().getMonth() + 1;
         if (year < currentYear) return false;

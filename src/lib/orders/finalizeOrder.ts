@@ -423,7 +423,7 @@ export async function finalizeOrder({
         });
       }
     } catch (emailError) {
-      logger.warn('[finalizeOrder] Error sending confirmation email (non critical)', emailError);
+      logger.warn('[finalizeOrder] Error sending confirmation email (non critical)', { emailError });
     }
   }
 

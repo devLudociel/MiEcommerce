@@ -96,7 +96,7 @@ export async function getPageBySlug(slug: string): Promise<Page | null> {
 
   if (snapshot.empty) return null;
 
-  return snapshot.docs[0].data() as Page;
+  return snapshot.docs[0]!.data() as Page;
 }
 
 export async function getPageById(id: string): Promise<Page | null> {

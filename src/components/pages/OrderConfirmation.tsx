@@ -14,7 +14,7 @@ import { ANALYTICS_READY_EVENT, trackPurchase } from '../../lib/analytics';
 interface Order {
   id: string;
   date: string;
-  items: OrderItem[];
+  items: (OrderItem & { name?: string; price?: number })[];
   shippingInfo: ShippingInfo;
   paymentInfo: PaymentInfo;
   billingInfo?: BillingInfo;
@@ -69,12 +69,15 @@ export default function OrderConfirmation() {
 
     const loadOrder = async () => {
       try {
-        const headers: Record<string, string> = {};
-
-        if (user) {
-          const token = await user.getIdToken();
-          headers.Authorization = `Bearer ${token}`;
+        // La API de pedidos requiere sesión. El invitado solo ve la copia del mismo
+        // pedido guardada por el checkout en esta pestaña.
+        if (!user) {
+          if (storedOrder) setOrder(storedOrder);
+          else window.location.href = '/';
+          return;
         }
+        const token = await user.getIdToken();
+        const headers = { Authorization: 'Bearer ' + token };
 
         const response = await fetch(`/api/get-order?orderId=${orderId}`, {
           headers,
@@ -149,9 +152,9 @@ export default function OrderConfirmation() {
         id: item.productId,
         slug: item.productSlug,
         productSlug: item.productSlug,
-        name: (item as any).name || item.productName,
-        price: Number((item as any).price ?? item.unitPrice ?? 0),
-        unitPrice: Number((item as any).price ?? item.unitPrice ?? 0),
+        name: item.name || item.productName,
+        price: Number(item.price ?? item.unitPrice ?? 0),
+        unitPrice: Number(item.price ?? item.unitPrice ?? 0),
         quantity: item.quantity,
         category: 'General',
       })),
@@ -234,6 +237,9 @@ export default function OrderConfirmation() {
 
   const pending = pendingPhotos(order as Parameters<typeof pendingPhotos>[0]);
   const bizum = bizumInstructions(order);
+  const cardPending = order.paymentInfo?.method === 'card' &&
+    ['pending', 'processing', 'requires_capture'].includes(order.paymentStatus || '');
+  const awaitingPayment = !!bizum || cardPending;
   const buyer = order.shippingInfo as ShippingInfo & { fullName?: string };
   const buyerName = buyer.fullName || [buyer.firstName, buyer.lastName].filter(Boolean).join(' ');
   const orderDate = new Date(order.date);
@@ -305,17 +311,22 @@ export default function OrderConfirmation() {
             </svg>
           </div>
           <h1 className="text-4xl md:text-5xl font-black text-gray-800 mb-4">
-            {bizum ? 'Pedido recibido. Falta el pago' : '¡Pedido Confirmado! 🎉'}
+            {cardPending ? 'Estamos comprobando tu pago' : bizum ? 'Pedido recibido. Falta el pago' : '¡Pedido Confirmado! 🎉'}
           </h1>
           <p className="text-xl text-gray-600 mb-2">
             Gracias por tu compra, <strong>{buyerName.split(' ')[0]}</strong>
           </p>
           <p className="text-gray-500">
-            {bizum
+            {cardPending ? 'No vuelvas a pagar. Te avisaremos cuando se confirme el cobro en ' : bizum
               ? 'Te enviaremos estas instrucciones y los avisos del pedido a '
               : 'Te enviaremos la confirmación y los avisos del pedido a '}
             <strong>{order.shippingInfo.email}</strong>
           </p>
+          {guestAccessKey && (
+            <p className="text-gray-600 mt-3">
+              Guarda el correo. Incluye un enlace privado para seguir tu pedido sin crear una cuenta.
+            </p>
+          )}
         </div>
 
         {bizum && (
@@ -473,7 +484,7 @@ export default function OrderConfirmation() {
               <div className="text-3xl mb-2">🚚</div>
               <div className="text-sm text-gray-600">Entrega Estimada</div>
               <div className="font-black text-green-600 text-lg">
-                {bizum
+                {awaitingPayment
                   ? 'Tras el pago'
                   : estimatedDelivery.toLocaleDateString('es-ES', {
                       day: 'numeric',
@@ -492,7 +503,7 @@ export default function OrderConfirmation() {
               {[
                 {
                   status: 'confirmed',
-                  label: bizum ? 'Pedido recibido' : 'Pedido Confirmado',
+                  label: awaitingPayment ? 'Pedido recibido' : 'Pedido Confirmado',
                   icon: '✓',
                   active: true,
                 },
@@ -538,11 +549,11 @@ export default function OrderConfirmation() {
                 <div key={index} className="flex gap-4 p-4 bg-gray-50 rounded-xl">
                   <img
                     src={safeImageSrc(item.image)}
-                    alt={item.name}
+                    alt={item.name || item.productName || 'Producto'}
                     className="w-20 h-20 object-cover rounded-lg"
                   />
                   <div className="flex-1">
-                    <h4 className="font-bold text-gray-800">{item.name}</h4>
+                    <h4 className="font-bold text-gray-800">{item.name || item.productName || 'Producto'}</h4>
                     {item.variantName && (
                       <p className="text-sm text-gray-500">{item.variantName}</p>
                     )}
@@ -552,7 +563,7 @@ export default function OrderConfirmation() {
                     <div className="flex items-center justify-between mt-2">
                       <span className="text-sm text-gray-600">Cantidad: {item.quantity}</span>
                       <span className="font-bold text-cyan-600">
-                        €{(item.price * item.quantity).toFixed(2)}
+                        €{((item.price ?? item.unitPrice ?? 0) * item.quantity).toFixed(2)}
                       </span>
                     </div>
                   </div>
@@ -576,7 +587,7 @@ export default function OrderConfirmation() {
               </div>
             </div>
             <div className="flex justify-between text-2xl font-black text-gray-800 pt-4 border-t-2 border-gray-200">
-              <span>{bizum ? 'Total a pagar' : 'Total Pagado'}</span>
+              <span>{cardPending ? 'Importe en comprobación' : bizum ? 'Total a pagar' : 'Total Pagado'}</span>
               <span className="text-cyan-600">€{order.total.toFixed(2)}</span>
             </div>
           </div>
@@ -674,10 +685,10 @@ export default function OrderConfirmation() {
           <button
             type="button"
             onClick={handleDownloadInvoice}
-            disabled={downloadingInvoice || !!bizum}
-            className={`py-4 px-6 rounded-2xl font-bold text-lg text-center shadow-lg transition-all duration-300 ${downloadingInvoice || bizum ? 'bg-purple-400 cursor-not-allowed text-white' : 'bg-gradient-to-r from-purple-500 to-purple-600 text-white hover:shadow-2xl transform hover:scale-105'}`}
+            disabled={downloadingInvoice || awaitingPayment}
+            className={`py-4 px-6 rounded-2xl font-bold text-lg text-center shadow-lg transition-all duration-300 ${downloadingInvoice || awaitingPayment ? 'bg-purple-400 cursor-not-allowed text-white' : 'bg-gradient-to-r from-purple-500 to-purple-600 text-white hover:shadow-2xl transform hover:scale-105'}`}
           >
-            {bizum
+            {awaitingPayment
               ? 'Factura disponible tras el pago'
               : downloadingInvoice
                 ? 'Generando factura...'

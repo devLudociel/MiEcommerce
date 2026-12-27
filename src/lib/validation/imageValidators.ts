@@ -69,7 +69,7 @@ export async function validateImageDimensions(
   if (!allowedFormats.includes(file.type)) {
     return {
       valid: false,
-      message: `Formato no soportado. Usa: ${allowedFormats.map((f) => f.split('/')[1].toUpperCase()).join(', ')}`,
+      message: `Formato no soportado. Usa: ${allowedFormats.map((f) => (f.split('/')[1] ?? f).toUpperCase()).join(', ')}`,
       quality: 'low',
     };
   }

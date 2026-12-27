@@ -69,6 +69,7 @@ export default function AdminCategoriesPanel() {
           .map((d) => ({
             id: d.id,
             ...d.data(),
+            slug: d.get("slug"),
           }))
           .filter((category) => MAIN_CATEGORY_SLUGS.has(category.slug)) as Category[];
         setCategories(sortByMainCategoryOrder(cats));
@@ -123,6 +124,7 @@ export default function AdminCategoriesPanel() {
   const handleImageUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
+    if (!file) return;
     setUploadingImage(true);
     try {
       const fileName = `categories/${Date.now()}_${file.name}`;

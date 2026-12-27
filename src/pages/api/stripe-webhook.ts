@@ -13,9 +13,7 @@ import { triggerN8nWebhook } from '../../lib/n8n';
 const logger = createScopedLogger('stripe-webhook');
 
 // Importante: configurar STRIPE_WEBHOOK_SECRET en el entorno de producción
-const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY, {
-  apiVersion: '2024-12-18.acacia',
-});
+const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY);
 
 export const prerender = false;
 
@@ -55,7 +53,10 @@ export const POST: APIRoute = async ({ request }) => {
     const orderId: string | undefined = data?.metadata?.orderId || data?.metadata?.order_id;
 
     if (!orderId) {
-      logger.warn('[Stripe Webhook] Missing orderId in metadata for event', event.id, type);
+      logger.warn('[Stripe Webhook] Missing orderId in metadata for event', {
+        eventId: event.id,
+        type,
+      });
       await evtRef.set({ processedAt: new Date(), type, note: 'No orderId metadata' });
       return new Response(JSON.stringify({ received: true }), { status: 200 });
     }
@@ -64,7 +65,7 @@ export const POST: APIRoute = async ({ request }) => {
     const orderSnap = await orderRef.get();
 
     if (!orderSnap.exists) {
-      logger.warn('[Stripe Webhook] Order not found for event', orderId, type);
+      logger.warn('[Stripe Webhook] Order not found for event', { orderId, type });
       await evtRef.set({
         processedAt: new Date(),
         type,
@@ -82,92 +83,86 @@ export const POST: APIRoute = async ({ request }) => {
       const paymentIntentAmount = Number(paymentIntent?.amount ?? 0);
       const paymentIntentCurrency = String(paymentIntent?.currency || '').toLowerCase();
 
-      let shouldFinalize = false;
-      let mismatchReason: string | null = null;
-      let mismatchDetails: Record<string, unknown> | null = null;
-      let freshOrderData: Record<string, unknown> | null = null;
+      // Keep each retry independent. Only the last transaction result is authoritative.
+      const { shouldFinalize, mismatchReason, mismatchDetails, freshOrderData } =
+        await db.runTransaction(async (tx) => {
+          const freshSnap = await tx.get(orderRef);
+          const data = freshSnap.data() || {};
+          const reject = (
+            mismatchReason: string | null,
+            mismatchDetails: Record<string, unknown> = {}
+          ) => ({
+            shouldFinalize: false,
+            mismatchReason,
+            mismatchDetails,
+            freshOrderData: data,
+          });
+          if (!freshSnap.exists) return reject('order_not_found');
 
-      await db.runTransaction(async (tx) => {
-        const freshSnap = await tx.get(orderRef);
-        if (!freshSnap.exists) {
-          mismatchReason = 'order_not_found';
-          return;
-        }
+          const paymentStatus = String(data.paymentStatus || '').toLowerCase();
+          if (paymentStatus === 'paid' || paymentStatus === 'completed') {
+            return reject(null);
+          }
 
-        const data = freshSnap.data() || {};
-        freshOrderData = data;
+          const reservationStatus = String(data.stockReservationStatus || '');
+          const rawExpiresAt = data.stockReservationExpiresAt as
+            | { toDate?: () => Date }
+            | Date
+            | undefined;
+          const expiresAt =
+            rawExpiresAt instanceof Date ? rawExpiresAt : (rawExpiresAt?.toDate?.() ?? null);
 
-        const paymentStatus = String(data.paymentStatus || '').toLowerCase();
-        if (paymentStatus === 'paid' || paymentStatus === 'completed') {
-          return;
-        }
+          if (reservationStatus === 'expired') {
+            return reject('stock_reservation_expired', { reservationStatus });
+          }
 
-        const reservationStatus = String(data.stockReservationStatus || '');
-        const rawExpiresAt = data.stockReservationExpiresAt as
-          | { toDate?: () => Date }
-          | Date
-          | undefined;
-        const expiresAt =
-          rawExpiresAt && typeof rawExpiresAt.toDate === 'function'
-            ? rawExpiresAt.toDate()
-            : rawExpiresAt instanceof Date
-              ? rawExpiresAt
-              : null;
+          if (reservationStatus === 'reserved' && expiresAt && expiresAt.getTime() < Date.now()) {
+            return reject('stock_reservation_expired', {
+              reservationStatus,
+              expiresAt: expiresAt.toISOString(),
+            });
+          }
 
-        if (reservationStatus === 'expired') {
-          mismatchReason = 'stock_reservation_expired';
-          mismatchDetails = { reservationStatus };
-          return;
-        }
+          const orderStatus = String(data.status || '').toLowerCase();
+          const allowedStatuses = new Set(['pending', 'reserved']);
+          if (!allowedStatuses.has(orderStatus)) {
+            return reject(`invalid_order_status:${orderStatus || 'unknown'}`, { orderStatus });
+          }
 
-        if (reservationStatus === 'reserved' && expiresAt && expiresAt.getTime() < Date.now()) {
-          mismatchReason = 'stock_reservation_expired';
-          mismatchDetails = { reservationStatus, expiresAt: expiresAt.toISOString() };
-          return;
-        }
+          const expectedAmount = Number(data.totalCents);
+          if (!Number.isInteger(expectedAmount) || expectedAmount <= 0) {
+            return reject('invalid_order_total_cents', { expectedAmount: data.totalCents });
+          }
 
-        const orderStatus = String(data.status || '').toLowerCase();
-        const allowedStatuses = new Set(['pending', 'reserved']);
-        if (!allowedStatuses.has(orderStatus)) {
-          mismatchReason = `invalid_order_status:${orderStatus || 'unknown'}`;
-          mismatchDetails = { orderStatus };
-          return;
-        }
+          const expectedCurrency = String(
+            data.paymentCurrency || data.currency || 'eur'
+          ).toLowerCase();
+          if (!paymentIntentCurrency || paymentIntentCurrency !== expectedCurrency) {
+            return reject('currency_mismatch', { expectedCurrency, paymentIntentCurrency });
+          }
 
-        const expectedAmount = Number(data.totalCents);
-        if (!Number.isInteger(expectedAmount) || expectedAmount <= 0) {
-          mismatchReason = 'invalid_order_total_cents';
-          mismatchDetails = { expectedAmount: data.totalCents };
-          return;
-        }
+          const expectedPaymentIntentId = String(data.paymentIntentId || '');
+          if (!expectedPaymentIntentId) {
+            return reject('missing_payment_intent_id', { expectedPaymentIntentId });
+          }
+          if (expectedPaymentIntentId !== paymentIntentId) {
+            return reject('payment_intent_id_mismatch', {
+              expectedPaymentIntentId,
+              paymentIntentId,
+            });
+          }
 
-        const expectedCurrency = String(data.paymentCurrency || data.currency || 'eur').toLowerCase();
-        if (!paymentIntentCurrency || paymentIntentCurrency !== expectedCurrency) {
-          mismatchReason = 'currency_mismatch';
-          mismatchDetails = { expectedCurrency, paymentIntentCurrency };
-          return;
-        }
+          if (paymentIntentAmount !== expectedAmount) {
+            return reject('amount_mismatch', { expectedAmount, paymentIntentAmount });
+          }
 
-        const expectedPaymentIntentId = String(data.paymentIntentId || '');
-        if (!expectedPaymentIntentId) {
-          mismatchReason = 'missing_payment_intent_id';
-          mismatchDetails = { expectedPaymentIntentId };
-          return;
-        }
-        if (expectedPaymentIntentId !== paymentIntentId) {
-          mismatchReason = 'payment_intent_id_mismatch';
-          mismatchDetails = { expectedPaymentIntentId, paymentIntentId };
-          return;
-        }
-
-        if (paymentIntentAmount !== expectedAmount) {
-          mismatchReason = 'amount_mismatch';
-          mismatchDetails = { expectedAmount, paymentIntentAmount };
-          return;
-        }
-
-        shouldFinalize = true;
-      });
+          return {
+            shouldFinalize: true,
+            mismatchReason: null,
+            mismatchDetails: {},
+            freshOrderData: data,
+          };
+        });
 
       if (!shouldFinalize) {
         if (mismatchReason === 'stock_reservation_expired') {
@@ -192,17 +187,18 @@ export const POST: APIRoute = async ({ request }) => {
               paymentMismatch: true,
               paymentMismatchReason: mismatchReason,
               paymentMismatchAt: new Date(),
-              paymentIntentId: paymentIntentId || null,
+              mismatchPaymentIntentId: paymentIntentId || null,
               paymentIntentAmount,
               paymentIntentCurrency,
               expectedAmount:
                 freshOrderData && Number.isInteger(Number(freshOrderData.totalCents))
                   ? Number(freshOrderData.totalCents)
                   : null,
-              expectedCurrency:
-                freshOrderData
-                  ? String(freshOrderData.paymentCurrency || freshOrderData.currency || 'eur').toLowerCase()
-                  : null,
+              expectedCurrency: freshOrderData
+                ? String(
+                    freshOrderData.paymentCurrency || freshOrderData.currency || 'eur'
+                  ).toLowerCase()
+                : null,
               updatedAt: new Date(),
             },
             { merge: true }
@@ -228,17 +224,18 @@ export const POST: APIRoute = async ({ request }) => {
       }
 
       const nextStatus =
-        freshOrderData?.status === 'pending' ? 'processing' : freshOrderData?.status || 'processing';
+        freshOrderData?.status === 'pending'
+          ? 'processing'
+          : freshOrderData?.status || 'processing';
 
       await orderRef.set(
         {
           paymentStatus: 'paid',
+          paymentMismatch: false,
           status: nextStatus,
-          stockReservationStatus:
-            freshOrderData?.stockReservationStatus === 'reserved'
-              ? 'captured'
-              : freshOrderData?.stockReservationStatus,
-          stockCapturedAt: new Date(),
+          ...(freshOrderData.stockReservationStatus === 'reserved'
+            ? { stockReservationStatus: 'captured', stockCapturedAt: new Date() }
+            : {}),
           updatedAt: new Date(),
         },
         { merge: true }
@@ -257,7 +254,9 @@ export const POST: APIRoute = async ({ request }) => {
       }
 
       // Trigger n8n: WhatsApp order confirmation
-      const n8nWebhookUrl = import.meta.env.N8N_ORDER_NOTIFICATION_WEBHOOK_URL as string | undefined;
+      const n8nWebhookUrl = import.meta.env.N8N_ORDER_NOTIFICATION_WEBHOOK_URL as
+        | string
+        | undefined;
       if (n8nWebhookUrl) {
         const orderForN8n = (freshOrderData || orderData) as Record<string, unknown>;
         await triggerN8nWebhook(n8nWebhookUrl, {
@@ -271,22 +270,24 @@ export const POST: APIRoute = async ({ request }) => {
           items: orderForN8n.items,
         });
       }
-    } else if (
-      type === 'payment_intent.payment_failed' ||
-      type === 'payment_intent.canceled' ||
-      type === 'charge.failed'
-    ) {
+    } else if (type === 'payment_intent.canceled' && data.id === orderData.paymentIntentId) {
+      // Un intento rechazado admite reintentos. Solo liberar aquí si Stripe cancela el intento completo.
       if (orderData?.paymentStatus === 'paid') {
         logger.warn(
           '[Stripe Webhook] Received payment failure for already paid order. Skipping deletion.',
-          orderId
+          { orderId }
         );
       } else {
         const reservationStatus = String(orderData.walletReservationStatus || '');
         const reservedAmount = Number(orderData.walletReservedAmount || 0);
         const orderUserId = typeof orderData.userId === 'string' ? orderData.userId : null;
 
-        if (reservationStatus === 'reserved' && reservedAmount > 0 && orderUserId && orderUserId !== 'guest') {
+        if (
+          reservationStatus === 'reserved' &&
+          reservedAmount > 0 &&
+          orderUserId &&
+          orderUserId !== 'guest'
+        ) {
           try {
             await releaseWalletReservation({
               db,
@@ -299,7 +300,10 @@ export const POST: APIRoute = async ({ request }) => {
           }
         }
 
-        if (orderData?.stockReservationStatus === 'reserved' && Array.isArray(orderData.stockReservedItems)) {
+        if (
+          orderData?.stockReservationStatus === 'reserved' &&
+          Array.isArray(orderData.stockReservedItems)
+        ) {
           try {
             await releaseReservedStock({
               db,

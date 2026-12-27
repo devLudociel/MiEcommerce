@@ -9,8 +9,6 @@ import {
   Eye,
   EyeOff,
   Save,
-  X,
-  Star,
   Upload,
   Users,
   BarChart3,
@@ -18,8 +16,6 @@ import {
   CheckCircle,
   Loader2,
   RefreshCw,
-  ChevronUp,
-  ChevronDown,
 } from 'lucide-react';
 import {
   type Testimonial,
@@ -107,6 +103,7 @@ export default function AdminTestimonialsPanel() {
       }, 5000);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [error, success]);
 
   // ============================================================================

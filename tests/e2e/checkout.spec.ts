@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 const fillShippingForm = async (page: Page) => {
   await page.getByLabel(/Código postal/i).fill('35001');
   await expect(page.getByRole('combobox', { name: /Provincia/i })).toHaveValue('Las Palmas');
-  await page.getByRole('radio', { name: /Envío estándar/i }).check();
+  await page.getByRole('radio', { name: /Correos/i }).check();
   await page.locator('#shipping-first-name').fill('Juan');
   await page.locator('#shipping-last-name').fill('Perez');
   await page.locator('#shipping-email').fill('ok@example.com');
@@ -35,8 +35,8 @@ test.describe('Checkout flow', () => {
           export const getCanaryIslandProvince = code => !isCanaryIslandsPostalCode(code)
             ? null : code.startsWith('35') ? 'Las Palmas' : 'Santa Cruz de Tenerife';
           export const calculateShipping = async () => [
-            {methodId:'standard', methodName:'Envío estándar', price:4.99, zoneId:'test'},
-            {methodId:'express', methodName:'Envío Express', price:9.99, zoneId:'test'},
+            {methodId:'standard', methodName:'Correos', price:8.80, zoneId:'test'},
+            {methodId:'express', methodName:'MRW urgente', price:14, zoneId:'test'},
             {methodId:'pickup', methodName:'Recogida en tienda', price:0, zoneId:'test'},
           ];
         `,
@@ -179,9 +179,9 @@ test.describe('Checkout flow', () => {
     await fillShippingForm(page);
 
     // Cambiar a Express
-    await page.getByRole('radio', { name: /Envío Express/i }).check();
+    await page.getByRole('radio', { name: /MRW urgente/i }).check();
 
-    await expect(page.getByRole('button', { name: /Realizar pedido.*29,99/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Realizar pedido.*34,00/ })).toBeVisible();
   });
 
   test('Cupón de envío gratis muestra GRATIS (Cupón)', async ({ page }) => {
@@ -239,8 +239,8 @@ test.describe('Checkout flow', () => {
     // Paso 1
     await fillShippingForm(page);
 
-    // Seleccionar transferencia para evitar Stripe Elements en e2e
-    await page.getByRole('radio', { name: /Transferencia Bancaria/i }).click();
+    // Seleccionar Bizum para evitar Stripe Elements en e2e
+    await page.getByRole('radio', { name: /Bizum/i }).click();
 
     // Aceptar términos y Realizar pedido
     await page.locator('#checkout-accept-terms').check();
@@ -249,7 +249,6 @@ test.describe('Checkout flow', () => {
     // Confirmó envío al backend
     await expect.poll(() => saveCalled).toBe(true);
 
-    // Redirige a confirmación o a home si carrito queda vacío antes del redirect con timeout
-    await page.waitForURL((url) => url.pathname === '/confirmacion' || url.pathname === '/');
+    await expect(page).toHaveURL(/\/confirmacion\?orderId=o123$/);
   });
 });

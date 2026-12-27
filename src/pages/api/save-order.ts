@@ -13,7 +13,6 @@ import { createScopedLogger } from '../../lib/utils/apiLogger';
 import { internalHeaders } from '../../lib/internalRequest';
 import { calculateOrderPricing } from '../../lib/orders/pricing';
 import { reserveStockForOrderTx } from '../../lib/orders/stock';
-import type { StockReservationItem } from '../../lib/orders/stock';
 // SECURITY NOTE: finalizeOrder ya NO se importa aquí
 // Solo debe llamarse desde stripe-webhook.ts después de confirmar pago
 import { z } from 'zod';
@@ -149,7 +148,7 @@ export const POST: APIRoute = async ({ request }) => {
   // SECURITY: CSRF protection
   const csrfCheck = validateCSRF(request);
   if (!csrfCheck.valid) {
-    logger.warn('[save-order] CSRF validation failed:', csrfCheck.reason);
+    logger.warn('[save-order] CSRF validation failed:', { reason: csrfCheck.reason });
     return createCSRFErrorResponse();
   }
 
@@ -180,7 +179,7 @@ export const POST: APIRoute = async ({ request }) => {
     // SECURITY FIX MEDIA: NO loguear datos completos antes de redactar
     // Solo loguear en DEV mode y con datos redactados
     if (!isProd) {
-      logger.info('API save-order: Datos recibidos (DEV only):', JSON.stringify(rawData, null, 2));
+      logger.info('API save-order: Datos recibidos (DEV only):', { fields: Object.keys(rawData ?? {}) });
     }
 
     // SECURITY: Validar datos con Zod para prevenir inyección y datos maliciosos
@@ -226,7 +225,7 @@ export const POST: APIRoute = async ({ request }) => {
       };
       logger.info('API save-order: Datos recibidos (redacted):', redacted);
     } else {
-      logger.info('API save-order: Datos validados:', JSON.stringify(orderData, null, 2));
+      logger.info('API save-order: Datos validados:', { fields: Object.keys(orderData ?? {}) });
     }
 
     logger.info('API save-order: Intentando guardar en Firestore con Admin SDK...');
@@ -457,7 +456,7 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    logger.info('API save-order: Pedido guardado con ID:', orderId);
+    logger.info('API save-order: Pedido guardado con ID:', { orderId });
 
     // Mark cart as converted to order (for abandoned cart detection in n8n)
     const cartId = orderData.cartId;

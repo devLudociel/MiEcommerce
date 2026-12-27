@@ -20,7 +20,6 @@ import type {
   ProductConfiguratorPricing,
   ProductConfiguratorPricingMatrix,
   ProductConfiguratorPricingQuantityInput,
-  ProductConfiguratorPricingSheetMatrix,
   ProductConfiguratorPricingRule,
   ProductConfiguratorSelection,
   ProductConfiguratorSheetPricingRule,
@@ -444,6 +443,47 @@ function optionGroupToAttribute(group: OptionGroup, index: number): ProductConfi
   };
 }
 
+function readVariant(value: unknown): VariantConfig | undefined {
+  if (!isRecord(value) || !Array.isArray(value.options)) return undefined;
+  return {
+    label: asString(value.label),
+    type: value.type === 'color' || value.type === 'image' ? value.type : 'text',
+    options: value.options.filter(isRecord).map(option => ({
+      ...option,
+      id: asString(option.id),
+      label: asString(option.label),
+      value: asString(option.value),
+    })),
+  };
+}
+
+function readSize(value: unknown): SizeConfig | undefined {
+  if (!isRecord(value) || !Array.isArray(value.options)) return undefined;
+  const units = isRecord(value.unitsPerSheet) ? Object.entries(value.unitsPerSheet) : [];
+  return {
+    label: asString(value.label),
+    options: value.options.filter((size): size is string => typeof size === 'string'),
+    unitsPerSheet: Object.fromEntries(units.flatMap(([key, count]) =>
+      typeof count === 'number' ? [[key, count]] : []
+    )),
+  };
+}
+
+function readPlacement(value: unknown): PlacementConfig | undefined {
+  if (!isRecord(value) || !Array.isArray(value.options)) return undefined;
+  return {
+    ...value,
+    label: asString(value.label),
+    allowSize: value.allowSize === true,
+    sizeOptions: Array.isArray(value.sizeOptions)
+      ? value.sizeOptions.filter((size): size is string => typeof size === 'string')
+      : [],
+    options: value.options.filter(isRecord).map(option => ({
+      ...option, id: asString(option.id), label: asString(option.label),
+    })),
+  };
+}
+
 function variantToAttribute(variant: VariantConfig): ProductConfiguratorAttribute {
   const optionCandidates = variant.options.flatMap((option) => [option.id, option.label].filter(Boolean));
   const id = inferVariantAttributeId(variant.label || 'variant', optionCandidates);
@@ -518,6 +558,7 @@ function buildMatchFromLegacyCombinationKey(
 
   for (let i = 0; i < values.length; i += 1) {
     const value = values[i];
+    if (value === undefined) continue;
     const candidates = lookup.get(value) ?? [];
 
     let attributeId = candidates.find((candidate) => !usedAttributes.has(candidate));
@@ -863,6 +904,9 @@ function toConfiguratorV2Internal(
     throw new Error('Configurador invalido: se esperaba un objeto');
   }
 
+  const variant = readVariant(raw.variant);
+  const size = readSize(raw.size);
+  const placement = readPlacement(raw.placement);
   const looksLikeV2 =
     toPositiveInt(raw.version, 0) === 2 ||
     Array.isArray(raw.attributes) ||
@@ -900,12 +944,12 @@ function toConfiguratorV2Internal(
         .map((group, index) => optionGroupToAttribute(group, index));
     }
 
-    if (!attributes.length && isRecord(raw.variant)) {
-      attributes.push(variantToAttribute(raw.variant as VariantConfig));
+    if (!attributes.length && variant) {
+      attributes.push(variantToAttribute(variant));
     }
 
-    if (!attributes.length && isRecord(raw.size)) {
-      attributes.push(sizeToAttribute(raw.size as SizeConfig));
+    if (!attributes.length && size) {
+      attributes.push(sizeToAttribute(size));
     }
 
     const rawQuantity = isRecord(raw.quantity) ? raw.quantity : null;
@@ -914,7 +958,6 @@ function toConfiguratorV2Internal(
       ? normalizePricingFromV2(raw.pricing, rawQuantity)
       : normalizePricingFromLegacy(rawQuantity ?? {}, attributes, null, null);
 
-    const placement = isRecord(raw.placement) ? (raw.placement as PlacementConfig) : undefined;
 
     const importMeta = isRecord(raw.importMeta)
       ? ({ ...raw.importMeta } as ProductConfiguratorImportMeta)
@@ -958,8 +1001,8 @@ function toConfiguratorV2Internal(
   );
 
   let variantAttributeId: string | null = null;
-  if (isRecord(raw.variant)) {
-    const variantAttribute = variantToAttribute(raw.variant as VariantConfig);
+  if (variant) {
+    const variantAttribute = variantToAttribute(variant);
     if (!attributes.some((attribute) => attribute.id === variantAttribute.id)) {
       attributes.push(variantAttribute);
     }
@@ -967,8 +1010,8 @@ function toConfiguratorV2Internal(
   }
 
   let sizeAttributeId: string | null = null;
-  if (isRecord(raw.size)) {
-    const sizeAttribute = sizeToAttribute(raw.size as SizeConfig);
+  if (size) {
+    const sizeAttribute = sizeToAttribute(size);
     if (!attributes.some((attribute) => attribute.id === sizeAttribute.id)) {
       attributes.push(sizeAttribute);
     }
@@ -1000,7 +1043,6 @@ function toConfiguratorV2Internal(
     sizeAttributeId
   );
 
-  const placement = isRecord(raw.placement) ? (raw.placement as PlacementConfig) : undefined;
 
   const importMeta = isRecord(raw.importMeta)
     ? ({ ...raw.importMeta } as ProductConfiguratorImportMeta)
@@ -1093,6 +1135,7 @@ function sortAndValidatePricing(
 
   for (let attributeIndex = 0; attributeIndex < normalized.attributes.length; attributeIndex += 1) {
     const attribute = normalized.attributes[attributeIndex];
+    if (!attribute) continue;
     validateConditionMapAgainstAttributes(
       attribute.visibleWhen,
       attributeMap,
@@ -1109,6 +1152,7 @@ function sortAndValidatePricing(
     if (Array.isArray(attribute.defaultWhen)) {
       for (let defaultIndex = 0; defaultIndex < attribute.defaultWhen.length; defaultIndex += 1) {
         const defaultRule = attribute.defaultWhen[defaultIndex];
+        if (!defaultRule) continue;
         validateConditionMapAgainstAttributes(
           defaultRule.when,
           attributeMap,
@@ -1375,6 +1419,7 @@ export function validateConfigurator(input: unknown): ConfiguratorValidationResu
 
     for (let optionIndex = 0; optionIndex < options.length; optionIndex += 1) {
       const option = options[optionIndex];
+      if (!option) continue;
       if (optionSeen.has(option.id)) {
         errors.push({
           code: 'DUPLICATE_OPTION_ID',
@@ -1459,7 +1504,7 @@ function buildCombinationPricingFromRules(
     combinationPricing[key] = deepClone(rule.tiers);
 
     if (orderedKeys.length === 1) {
-      const singleValue = rule.match[orderedKeys[0]];
+      const singleValue = rule.match[orderedKeys[0]!];
       if (singleValue) {
         combinationPricing[singleValue] = deepClone(rule.tiers);
       }

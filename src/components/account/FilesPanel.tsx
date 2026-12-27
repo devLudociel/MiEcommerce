@@ -151,6 +151,7 @@ export default function FilesPanel() {
 
       for (let i = 0; i < uploadedFiles.length; i++) {
         const file = uploadedFiles[i];
+        if (!file) continue;
         const timestamp = Date.now();
         const uniqueName = `${timestamp}-${file.name}`;
         const fileRef = ref(storage, `users/${user.uid}/files/${uniqueName}`);

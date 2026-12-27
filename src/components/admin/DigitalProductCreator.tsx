@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import {
   Upload,
-  Plus,
   Trash2,
   Save,
   Loader,
-  FileArchive,
   X,
   Image as ImageIcon,
   CheckCircle,
@@ -229,7 +227,6 @@ export default function DigitalProductCreator() {
         throw new Error(errorData.error || 'Error al crear producto');
       }
 
-      const data = await response.json();
       notify.success('Producto digital creado correctamente');
 
       // Reset form

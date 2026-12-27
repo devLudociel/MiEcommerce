@@ -1,3 +1,4 @@
+import {statusEvent} from '../../../lib/production/history';
 import {workshopCollection} from '../../../lib/production/trial';
 import { workflow } from '../../../lib/production/flow';
 import type { APIRoute } from 'astro';
@@ -74,7 +75,7 @@ export const POST: APIRoute = async ({ request }) => {
     }
     await orderRef.update(
       {
-        status,
+        ...statusEvent(orderSnap.data()||{},status),status,
         updatedAt: FieldValue.serverTimestamp(),
       },
       { lastUpdateTime: orderSnap.updateTime! }

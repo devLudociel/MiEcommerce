@@ -130,7 +130,7 @@ export function useFormValidation<T>(
 
       // Crear un schema temporal para validar solo este campo
       // ZodObject schemas have a .shape property, but it's not exposed in the base ZodSchema type
-      const fieldSchema = (schema as z.ZodObject<z.ZodRawShape>).shape?.[fieldName];
+      const fieldSchema = schema instanceof z.ZodObject ? schema.shape[fieldName] : undefined;
 
       if (!fieldSchema) {
         logger.warn(`[${formName}] No schema found for field ${fieldName}`);

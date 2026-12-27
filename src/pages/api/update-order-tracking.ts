@@ -1,3 +1,4 @@
+import {record} from '../../lib/production/history';
 import { workshopCollection, isTrial } from '../../lib/production/trial';
 import { workflow } from '../../lib/production/flow';
 // src/pages/api/update-order-tracking.ts
@@ -126,6 +127,7 @@ export const POST: APIRoute = async ({ request }) => {
       updateData.trackingNumber = trackingNumber || '';
       updateData.trackingUrl = trackingUrl || '';
     }
+    Object.assign(updateData,record(orderSnap.data()||{},validationResult.data.dispatch?"Enviado":"Seguimiento actualizado",[carrier,trackingNumber].filter(Boolean).join(" · ")));
     await orderRef.update(updateData, { lastUpdateTime: orderSnap.updateTime! });
     let notified = false;
 

@@ -16,7 +16,6 @@ import {
   Image as ImageIcon,
   Link,
   Palette,
-  GripVertical,
   AlertCircle,
   CheckCircle,
   Loader2,
@@ -106,6 +105,7 @@ export default function AdminBannersPanel() {
       }, 5000);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [error, success]);
 
   // ============================================================================

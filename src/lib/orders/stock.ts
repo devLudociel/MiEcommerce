@@ -86,7 +86,7 @@ const groupStockItems = (
       continue;
     }
 
-    const itemName = 'name' in item ? item.name : item.productName;
+    const itemName = 'name' in item ? item.name : 'productName' in item ? item.productName : undefined;
 
     grouped.set(key, {
       productId,
@@ -172,8 +172,8 @@ export async function reserveStockForOrderTx(params: {
   const productMap = new Map<string, { ref: DocumentReference; data: Record<string, unknown> }>();
   snaps.forEach((snap, idx) => {
     if (snap.exists) {
-      productMap.set(productIds[idx], {
-        ref: refs[idx],
+      productMap.set(productIds[idx]!, {
+        ref: snap.ref,
         data: { ...(snap.data() || {}) },
       });
     }
@@ -308,7 +308,7 @@ export async function validateStockAvailability(params: {
   const productMap = new Map<string, Record<string, unknown>>();
   productSnaps.forEach((snap, idx) => {
     if (snap.exists) {
-      productMap.set(productIds[idx], (snap.data() || {}) as Record<string, unknown>);
+      productMap.set(productIds[idx]!, (snap.data() || {}) as Record<string, unknown>);
     }
   });
 
@@ -409,8 +409,8 @@ export async function reserveStockForOrder(params: {
 
       snaps.forEach((snap, idx) => {
         if (snap.exists) {
-          productMap.set(productIds[idx], {
-            ref: refs[idx],
+          productMap.set(productIds[idx]!, {
+            ref: snap.ref,
             data: { ...(snap.data() || {}) },
           });
         }
@@ -553,8 +553,8 @@ export async function releaseReservedStock(params: {
 
     snaps.forEach((snap, idx) => {
       if (snap.exists) {
-        productMap.set(productIds[idx], {
-          ref: refs[idx],
+        productMap.set(productIds[idx]!, {
+          ref: snap.ref,
           data: { ...(snap.data() || {}) },
         });
       }
@@ -607,8 +607,8 @@ export async function releaseStockReservedItemsTx(params: {
   const productMap = new Map<string, { ref: DocumentReference; data: Record<string, unknown> }>();
   snaps.forEach((snap, idx) => {
     if (snap.exists) {
-      productMap.set(productIds[idx], {
-        ref: refs[idx],
+      productMap.set(productIds[idx]!, {
+        ref: snap.ref,
         data: { ...(snap.data() || {}) },
       });
     }

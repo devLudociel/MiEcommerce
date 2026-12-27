@@ -25,7 +25,7 @@ async function requestAdminClaimBootstrap(token: string): Promise<boolean> {
 
     return response.ok;
   } catch (error) {
-    logger.warn('[adminAccessClient] Could not bootstrap admin claim', error);
+    logger.warn('[adminAccessClient] Could not bootstrap admin claim', { error });
     return false;
   }
 }

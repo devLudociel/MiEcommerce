@@ -1,5 +1,4 @@
 import { sendMetaPurchaseEvent } from '../../../lib/analytics/metaConversions';
-import type { OrderData } from '../../../types/firebase';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { verifyAdminAuth, getSecurityHeaders } from '../../../lib/auth-helpers';
@@ -58,8 +57,17 @@ export const POST: APIRoute = async ({ request }) => {
     };
     // Falla si otra persona cambió el pedido a la vez: así los avisos salen una sola vez.
     await ref.update(paid, { lastUpdateTime: snap.updateTime! });
+    if (order.source === 'whatsapp') return reply({ success: true, completed: true });
+    const confirmedOrder = { ...order, ...paid };
     await sendMetaPurchaseEvent({
-      order: { ...order, ...paid } as OrderData,
+      order: {
+        paymentStatus: paid.paymentStatus,
+        analyticsConsent: order.analyticsConsent,
+        shippingInfo: order.shippingInfo,
+        userId: order.userId,
+        items: order.items,
+        total: order.total,
+      },
       orderId,
       eventId: orderId,
     }).catch(() => console.warn('[confirm-payment] Meta no disponible'));
@@ -67,7 +75,7 @@ export const POST: APIRoute = async ({ request }) => {
       await finalizeOrder({
         db,
         orderId,
-        orderData: { ...order, ...paid },
+        orderData: confirmedOrder,
         requestUrl: request.url,
       });
       return reply({ success: true, completed: true });

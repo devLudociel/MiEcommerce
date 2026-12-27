@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const idToken = authHeader.split('Bearer ')[1];
+    const idToken = authHeader.slice('Bearer '.length).trim();
 
     // Get admin auth instance
     const adminAuth = getAdminAuth();

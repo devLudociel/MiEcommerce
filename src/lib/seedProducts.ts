@@ -1,5 +1,6 @@
-import { logger } from '../../lib/logger';
-import { ProductService } from './services/productService.ts';
+import { logger } from './logger';
+import { db } from './firebase';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import type { FirebaseProduct } from '../types/firebase';
 
 // Productos iniciales para poblar la base de datos
@@ -118,7 +119,9 @@ export async function seedProducts() {
 
   try {
     for (const product of initialProducts) {
-      const productId = await ProductService.createProduct(product);
+      const { id: productId } = await addDoc(collection(db, 'products'), {
+        ...product, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
       if (productId) {
         logger.info(`✅ Producto creado: ${product.name} (ID: ${productId})`);
       } else {

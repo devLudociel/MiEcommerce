@@ -95,12 +95,6 @@ interface Product {
   updatedAt?: Timestamp | Date;
 }
 
-interface Category {
-  id: string;
-  name: string;
-  slug: string;
-  description?: string;
-}
 
 interface ProductVariant {
   id: number;
@@ -297,7 +291,7 @@ export default function AdminProductsPanelV2() {
           const imageRef = ref(storage, imageUrl);
           await deleteObject(imageRef);
         } catch (err) {
-          logger.warn('[AdminProducts] Error deleting image', err);
+          logger.warn('[AdminProducts] Error deleting image', {error:err});
         }
       }
 
@@ -390,6 +384,7 @@ export default function AdminProductsPanelV2() {
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        if (!file) continue;
         const fileName = `products/${Date.now()}_${i}_${file.name}`;
         const storageRef = ref(storage, fileName);
 
@@ -443,7 +438,7 @@ export default function AdminProductsPanelV2() {
       if (!snapshot.empty) {
         const existingProduct = snapshot.docs[0];
         // Si estamos editando y el slug pertenece al producto actual, es válido
-        if (editingProduct && existingProduct.id === editingProduct.id) {
+        if (editingProduct && existingProduct?.id === editingProduct.id) {
           setSlugError(null);
           return true;
         }
@@ -485,7 +480,7 @@ export default function AdminProductsPanelV2() {
       const selectedSubcategory = subcategories.find((sub) => sub.id === formData.subcategoryId);
       const subcategorySlug = selectedSubcategory?.slug || '';
 
-      const data: ProductInput = {
+      const data: Omit<ProductInput,'metaTitle'|'metaDescription'|'stock'|'trackInventory'|'lowStockThreshold'|'allowBackorder'> = {
         name: formData.name,
         description: formData.description || '',
         categoryId: formData.categoryId || categories[0]?.id || 'otros',

@@ -1,3 +1,4 @@
+import { addGuestButton, guestLink } from '../../lib/orders/guestTracking';
 // src/pages/api/send-email.ts
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
@@ -181,7 +182,17 @@ export const handleEmailRequest = async (request: Request) => {
       });
     }
 
-    logger.info('📧 Enviando email a:', order.shippingInfo?.email);
+    if (!order.userId || order.userId === 'guest') {
+      // Keep the content stable for retries using the same Resend idempotency key.
+      const created = orderData?.createdAt;
+      const timestamp = created instanceof Date ? created.getTime() : created?.toMillis?.();
+      const initial = type === 'confirmation' || type === 'bizum-payment';
+      const issued = initial && Number.isFinite(timestamp) && timestamp > Date.now() - 86400000
+        ? Math.floor(timestamp) : Date.now();
+      const link = guestLink(orderSnap.id, INTERNAL_API_SECRET, new URL(request.url).origin, issued);
+      if (link) html = addGuestButton(html, link);
+      else logger.warn('Seguimiento de invitado sin configurar');
+    }
     const response = await resend.emails.send({
       from: import.meta.env.RESEND_FROM_EMAIL || import.meta.env.EMAIL_FROM || 'noreply@imprimearte.es',
       to: [order.shippingInfo?.email || ''],

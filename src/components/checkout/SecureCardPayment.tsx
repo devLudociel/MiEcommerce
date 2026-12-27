@@ -21,7 +21,7 @@ interface SecureCardPaymentProps {
       country: string;
     };
   };
-  onSuccess: (paymentIntentId: string, orderId: string) => void;
+  onSuccess: (paymentIntentId: string, orderId: string, status: 'succeeded' | 'processing' | 'requires_capture') => void;
   onError: (error: string) => void;
   onPaymentIntentCreated?: (paymentIntentId: string) => void;
   getAuthToken?: () => Promise<string | null>;
@@ -204,13 +204,13 @@ export default function SecureCardPayment({
         );
       }
 
-      logger.info('[SecureCardPayment] ✅ Payment completed successfully', {
+      logger.info('[SecureCardPayment] ✅ Payment submitted', {
         orderId: effectiveOrderId,
         paymentIntentId,
         status,
       });
 
-      onSuccess(paymentIntentId, effectiveOrderId);
+      onSuccess(paymentIntentId, effectiveOrderId, status);
       return { success: true };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Error procesando el pago';

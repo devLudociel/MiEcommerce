@@ -1,10 +1,13 @@
+import {paidAmount} from '../../../lib/production/finance';
+import {productionEvent} from '../../../lib/production/history';
+import {notifyReady} from '../../../lib/orders/readyNotice';
 import { workshopCollection, trialId } from '../../../lib/production/trial';
 import { stageUpdate } from '../../../lib/production/stages';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { verifyAdminAuth, getSecurityHeaders } from '../../../lib/auth-helpers';
 import { getAdminDb } from '../../../lib/firebase-admin';
-import { machines, toJobs, type Machine } from '../../../lib/production/board';
+import { dateKey, machines, toJobs, type Machine } from '../../../lib/production/board';
 const active = ['paid', 'processing', 'confirmed', 'pending'];
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: getSecurityHeaders() });
@@ -43,12 +46,12 @@ export const GET: APIRoute = async ({ request }) => {
       .select(
         'status',
         'items',
-        'source',
+        'source','readyNotice',
         'deliveryMode',
         'promisedDate',
         'paymentStatus',
         'shippingInfo.phone',
-        'shippingInfo.firstName',
+        'shippingInfo.firstName','shippingInfo.fullName',
         'customerPhone'
       )
       .get();
@@ -58,7 +61,26 @@ export const GET: APIRoute = async ({ request }) => {
       if (trial.exists && active.includes(trial.get('status')))
         docs.push(trial as (typeof docs)[number]);
     }
+    let overview;
+    if (new URL(request.url).searchParams.has('inicio')) {
+      const now = new Date();
+      const [sent, recent] = await Promise.all([
+        getAdminDb().collection('orders').where('status', '==', 'shipped').select('carrier').get(),
+        getAdminDb()
+          .collection('orders')
+          .where('createdAt', '>=', new Date(now.getTime() - 26 * 3600000))
+          .select('status', 'paymentStatus', 'createdAt', 'total', 'totalCents')
+          .get(),
+      ]);
+      const cents = recent.docs.reduce((sum, d) => {
+        const o = d.data();
+        if(!o.createdAt?.toDate || dateKey(o.createdAt.toDate())!==dateKey(now))return sum;
+        return sum+(paidAmount(o)??0);
+      }, 0);
+      overview = { sent: sent.size, cents };
+    }
     return reply({
+      overview,
       jobs: docs.flatMap((d) => toJobs(d.id, d.updateTime.valueOf(), d.data())),
     });
   } catch {
@@ -108,9 +130,11 @@ export const POST: APIRoute = async ({ request }) => {
         machineMinutes,
         ...changes,
       };
-      tx.update(ref, { items, updatedAt: new Date() });
-      return true;
+      const log=productionEvent(data,items,[itemIndex]);
+      tx.update(ref,{items,...log,updatedAt:new Date()});
+      return 'readyNotice' in log&&log.readyNotice==='pending'?'notify':true;
     });
+    if(saved==="notify")await notifyReady(ref);
     return saved
       ? reply({ ok: true })
       : reply(

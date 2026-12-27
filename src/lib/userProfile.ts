@@ -60,7 +60,7 @@ export async function ensureUserDoc(uid: string, email: string, displayName?: st
       const ref = userDocRef(uid);
       const snap = await getDoc(ref);
       if (!snap.exists()) {
-        const data: UserDataDoc = {
+        const data: import("firebase/firestore").WithFieldValue<UserDataDoc> = {
           email,
           displayName,
           createdAt: serverTimestamp(),

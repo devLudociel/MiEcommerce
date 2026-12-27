@@ -59,7 +59,7 @@ function mapProductToOffer(product: FirebaseProduct): SpecialOffer {
   // Convertir Firestore Timestamp a Date
   let endDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // Default: 7 días
   if (product.specialOfferEndDate) {
-    if (product.specialOfferEndDate.toDate) {
+    if ('toDate' in product.specialOfferEndDate && product.specialOfferEndDate.toDate) {
       endDate = product.specialOfferEndDate.toDate();
     } else if (product.specialOfferEndDate instanceof Date) {
       endDate = product.specialOfferEndDate;
@@ -104,7 +104,7 @@ function mapProductToOffer(product: FirebaseProduct): SpecialOffer {
 export async function loadSpecialOffers(): Promise<SpecialOffer[]> {
   try {
     const products = await getSpecialOffers();
-    return products.map(mapProductToOffer);
+    return products.flatMap(product => product.id ? [mapProductToOffer({ ...product, id: product.id })] : []);
   } catch (error) {
     console.error('Error cargando ofertas especiales:', error);
     return [];

@@ -1,4 +1,3 @@
-import React from 'react';
 import type { OptionGroup } from '../../../types/configurator';
 import { safeImageSrc } from '../../../lib/placeholders';
 

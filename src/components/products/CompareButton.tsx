@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { GitCompareArrows, Check, X } from 'lucide-react';
+import { GitCompareArrows, Check } from 'lucide-react';
 import { useCompare, type CompareItem } from '../../store/compareStore';
 import { notify } from '../../lib/notifications';
 

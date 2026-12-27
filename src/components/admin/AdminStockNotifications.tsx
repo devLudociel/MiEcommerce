@@ -6,9 +6,6 @@ import {
   updateDoc,
   deleteDoc,
   doc,
-  query,
-  where,
-  getDocs,
   Timestamp,
   writeBatch,
 } from 'firebase/firestore';
@@ -26,9 +23,7 @@ import {
   XCircle,
   Package,
   Users,
-  Filter,
   Download,
-  AlertCircle,
 } from 'lucide-react';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import type { StockNotification } from '../../types/firebase';
@@ -120,8 +115,7 @@ export default function AdminStockNotifications() {
     const groups: { [key: string]: ProductNotificationGroup } = {};
 
     filteredNotifications.forEach((n) => {
-      if (!groups[n.productId]) {
-        groups[n.productId] = {
+      const group: ProductNotificationGroup = groups[n.productId] ??= {
           productId: n.productId,
           productName: n.productName,
           productSlug: n.productSlug,
@@ -129,10 +123,9 @@ export default function AdminStockNotifications() {
           notifications: [],
           pendingCount: 0,
         };
-      }
-      groups[n.productId].notifications.push(n);
+      group.notifications.push(n);
       if (n.status === 'pending') {
-        groups[n.productId].pendingCount++;
+        group.pendingCount++;
       }
     });
 
@@ -242,7 +235,7 @@ export default function AdminStockNotifications() {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `emails_stock_${productId ? toExport[0].productSlug : 'todos'}_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `emails_stock_${productId ? toExport[0]?.productSlug || productId : 'todos'}_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
     URL.revokeObjectURL(link.href);
 

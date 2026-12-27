@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Save, Trash2, Copy, ExternalLink, Star, StarOff, Loader, ShoppingBag } from 'lucide-react';
 import type { SavedDesign } from '../../types/customization';
 import { logger } from '../../lib/logger';
@@ -370,7 +370,7 @@ function DesignCard({
       <div className="p-4">
         <h4 className="font-semibold text-gray-900 mb-1 line-clamp-1">{design.name}</h4>
         <p className="text-xs text-gray-500 mb-3">
-          {new Date(design.createdAt.seconds * 1000).toLocaleDateString('es-ES', {
+          {'seconds' in design.createdAt && design.createdAt.toDate().toLocaleDateString('es-ES', {
             year: 'numeric',
             month: 'short',
             day: 'numeric',

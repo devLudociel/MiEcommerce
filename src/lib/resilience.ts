@@ -176,7 +176,7 @@ export async function withRetryBatch<T>(
 ): Promise<RetryResult<T>[]> {
   const results = await Promise.allSettled(operations.map((op) => withRetry(op, config)));
 
-  return results.map((result, index) => {
+  return results.map((result) => {
     if (result.status === 'fulfilled') {
       return {
         success: true,

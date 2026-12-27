@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Upload, Plus, Save, Loader, Image as ImageIcon } from 'lucide-react';
+import { Upload, Plus, Loader } from 'lucide-react';
 import { logger } from '../../lib/logger';
 import { notify } from '../../lib/notifications';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';

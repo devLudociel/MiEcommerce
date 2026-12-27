@@ -104,7 +104,7 @@ export async function createTheme(data: CreateThemeInput): Promise<Theme> {
   };
 
   await setDoc(docRef, theme);
-  logger.info('[Themes] Theme created:', theme.id, theme.name);
+  logger.info('[Themes] Theme created:', { id: theme.id, name: theme.name });
   return theme;
 }
 
@@ -177,7 +177,7 @@ export async function updateTheme(id: string, updates: UpdateThemeInput): Promis
     updatedAt: Timestamp.now(),
   });
 
-  logger.info('[Themes] Theme updated:', id);
+  logger.info('[Themes] Theme updated:', { id });
 }
 
 /**
@@ -208,7 +208,7 @@ export async function setThemeCategoryImage(
   }
 
   await updateTheme(themeId, { categoryImages: updatedImages });
-  logger.info('[Themes] Category image updated for theme:', themeId, categoryImage.categoryId);
+  logger.info('[Themes] Category image updated for theme:', { themeId, categoryId: categoryImage.categoryId });
 }
 
 /**
@@ -241,7 +241,7 @@ export async function addThemeVariant(
   if (existingIndex >= 0) {
     // Añadir variante a categoría existente
     updatedImages = [...theme.categoryImages];
-    const existingCategory = updatedImages[existingIndex];
+    const existingCategory = updatedImages[existingIndex]!;
     const variants = existingCategory.variants || [];
     newVariant.order = variants.length;
     updatedImages[existingIndex] = {
@@ -261,7 +261,7 @@ export async function addThemeVariant(
   }
 
   await updateTheme(themeId, { categoryImages: updatedImages });
-  logger.info('[Themes] Variant added to theme:', themeId, categoryId, newVariant.name);
+  logger.info('[Themes] Variant added to theme:', { themeId, categoryId, name: newVariant.name });
   return newVariant;
 }
 
@@ -286,7 +286,7 @@ export async function updateThemeVariant(
   }
 
   const updatedImages = [...theme.categoryImages];
-  const category = updatedImages[categoryIndex];
+  const category = updatedImages[categoryIndex]!;
   const variantIndex = category.variants?.findIndex((v) => v.id === variantId) ?? -1;
 
   if (variantIndex < 0) {
@@ -294,12 +294,12 @@ export async function updateThemeVariant(
   }
 
   category.variants[variantIndex] = {
-    ...category.variants[variantIndex],
+    ...category.variants[variantIndex]!,
     ...updates,
   };
 
   await updateTheme(themeId, { categoryImages: updatedImages });
-  logger.info('[Themes] Variant updated:', themeId, categoryId, variantId);
+  logger.info('[Themes] Variant updated:', { themeId, categoryId, variantId });
 }
 
 /**
@@ -322,7 +322,7 @@ export async function removeThemeVariant(
   }
 
   const updatedImages = [...theme.categoryImages];
-  const category = updatedImages[categoryIndex];
+  const category = updatedImages[categoryIndex]!;
   const newVariants = category.variants?.filter((v) => v.id !== variantId) || [];
 
   if (newVariants.length === 0) {
@@ -336,7 +336,7 @@ export async function removeThemeVariant(
   }
 
   await updateTheme(themeId, { categoryImages: updatedImages });
-  logger.info('[Themes] Variant removed:', themeId, categoryId, variantId);
+  logger.info('[Themes] Variant removed:', { themeId, categoryId, variantId });
 }
 
 /**
@@ -351,7 +351,7 @@ export async function removeThemeCategoryImage(themeId: string, categoryId: stri
   const updatedImages = theme.categoryImages?.filter((ci) => ci.categoryId !== categoryId) || [];
 
   await updateTheme(themeId, { categoryImages: updatedImages });
-  logger.info('[Themes] Category image removed from theme:', themeId, categoryId);
+  logger.info('[Themes] Category image removed from theme:', { themeId, categoryId });
 }
 
 /**
@@ -387,7 +387,7 @@ export function getThemeVariantsForCategory(theme: Theme, categoryId: string): T
 export async function deleteTheme(id: string): Promise<void> {
   const docRef = doc(themesCollection, id);
   await deleteDoc(docRef);
-  logger.info('[Themes] Theme deleted:', id);
+  logger.info('[Themes] Theme deleted:', { id });
 }
 
 /**

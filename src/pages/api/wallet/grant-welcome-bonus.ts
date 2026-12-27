@@ -133,7 +133,7 @@ export const POST: APIRoute = async ({ request }) => {
         const existingQuery = await subscribersRef.where('email', '==', email).limit(1).get();
 
         if (!existingQuery.empty) {
-          const doc = existingQuery.docs[0];
+          const doc = existingQuery.docs[0]!;
           const data = doc.data() || {};
           if (data.status === 'unsubscribed') {
             await doc.ref.update({

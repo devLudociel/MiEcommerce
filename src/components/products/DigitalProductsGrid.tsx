@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../lib/firebase';
-import { collection, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { Download, FileArchive, Image as ImageIcon, FileText, Package } from 'lucide-react';
 import { safeImageSrc } from '../../lib/placeholders';
 import { logger } from '../../lib/logger';

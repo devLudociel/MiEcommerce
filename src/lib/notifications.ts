@@ -1,3 +1,4 @@
+import { createElement, Fragment } from 'react';
 // src/lib/notifications.ts
 
 /**
@@ -151,7 +152,7 @@ export const notify = {
    * Notificación personalizada con JSX
    */
   custom(content: React.ReactNode, options?: ToastOptions): string {
-    return toast.custom(content, {
+    return toast.custom(() => createElement(Fragment, null, content), {
       ...toastConfig,
       ...options,
     });

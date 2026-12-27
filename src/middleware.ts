@@ -95,6 +95,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.cspNonce = nonce;
   const securityHeaders = getSecurityHeaders(nonce);
 
+  if (pathname.startsWith('/api/admin/') || pathname === ADMIN_PATH_PREFIX || pathname.startsWith('/admin/')) {
+    securityHeaders['Cache-Control'] = 'private, no-store';
+    securityHeaders['X-Robots-Tag'] = 'noindex, nofollow';
+  }
+
   if (pathname === ADMIN_PATH_PREFIX || pathname.startsWith(`${ADMIN_PATH_PREFIX}/`)) {
     const headerToken = getBearerToken(context.request);
     const cookieToken = getCookieValue(context.request.headers.get('cookie'), AUTH_COOKIE_NAME);

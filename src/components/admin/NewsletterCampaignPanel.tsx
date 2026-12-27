@@ -28,7 +28,6 @@ export default function NewsletterCampaignPanel() {
 
   // Accessible confirmation dialog
   const { confirm, ConfirmDialog } = useConfirmDialog();
-  const [showPreview, setShowPreview] = useState(false);
   const [result, setResult] = useState<{
     success: boolean;
     message: string;

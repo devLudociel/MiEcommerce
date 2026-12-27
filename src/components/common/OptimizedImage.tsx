@@ -112,7 +112,7 @@ export default function OptimizedImage({
         role: 'button',
         tabIndex: 0,
         onClick: handleClick,
-        onKeyDown: (event) => {
+        onKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             onClick();

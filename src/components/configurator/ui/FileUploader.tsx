@@ -65,7 +65,7 @@ export default function FileUploader({
       setError(null);
       const valid = validateFiles(incoming);
       if (valid.length === 0) return;
-      onChange(multiple ? [...files, ...valid] : [valid[0]]);
+      onChange(multiple ? [...files, ...valid] : valid.slice(0, 1));
     },
     [files, multiple, onChange, validateFiles]
   );

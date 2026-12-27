@@ -62,13 +62,7 @@ export const LazyProductDetail = lazy(() => import('../sections/ProductDetail'))
 // CUSTOMIZER (Heavy - Only loaded when customizing)
 // ============================================================================
 
-export const LazyProductCustomizer = lazy(() => import('../customizer/ProductCustomizer'));
-
-export const LazyShirtCustomizer = lazy(() => import('../customizer/ShirtCustomizer'));
-
-export const LazyFrameCustomizer = lazy(() => import('../customizer/FrameCustomizer'));
-
-export const LazyResinCustomizer = lazy(() => import('../customizer/ResinCustomizer'));
+export const LazyProductCustomizer = lazy(() => import('../3d/ProductCustomizer'));
 
 // ============================================================================
 // LOADING FALLBACK COMPONENTS

@@ -419,3 +419,15 @@
 }
 
 .ah-home .ah-title button { flex: none; white-space: nowrap; min-width: max-content; }
+
+.ia-overview{font-size:15px;margin-top:8px;color:#64526d}
+.ah-stats button:nth-child(4){background:#dcecff}
+.ah-stats button:nth-child(5){background:#d2f1e4}
+.ah-stats button:nth-child(6){background:#f5e1ec}
+.ah-stats{gap:10px}
+.ah-stats button{padding:15px 16px}
+@media(min-width:1060px){.ah-stats{grid-template-columns:repeat(6,1fr)}}
+@media(min-width:560px) and (max-width:1059px){.ah-stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:550px){.ah-stats button{padding:10px 14px}.ah-stats{margin:14px 0}.ah-nav .ah-wrap{gap:6px}.ah-brand{font-size:15px}.ah-nav .ah-shop{display:none}.ia-overview{font-size:13px}}
+
+.ah-menu .ah-more{margin-top:20px;white-space:normal;color:#622781;background:#f7f1fc;border-color:#e4d7ed}.ah-menu section>div{min-width:0}.ah-menu a{overflow-wrap:anywhere}.ah-menu h2{line-height:1.15}

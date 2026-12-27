@@ -155,12 +155,12 @@ export default function ProductCustomizer({
       ctx.strokeStyle = '#10b981';
       ctx.lineWidth = 2;
 
-      [
+      ([
         [-drawWidth / 2, -drawHeight / 2],
         [drawWidth / 2, -drawHeight / 2],
         [drawWidth / 2, drawHeight / 2],
         [-drawWidth / 2, drawHeight / 2],
-      ].forEach(([x, y]) => {
+      ] as const).forEach(([x, y]) => {
         ctx.fillRect(x - handleSize / 2, y - handleSize / 2, handleSize, handleSize);
         ctx.strokeRect(x - handleSize / 2, y - handleSize / 2, handleSize, handleSize);
       });

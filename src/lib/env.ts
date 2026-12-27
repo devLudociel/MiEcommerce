@@ -1,5 +1,5 @@
 // src/lib/env.ts
-import { logger } from '../../lib/logger';
+import { logger } from './logger';
 import { z } from 'zod';
 
 /**
@@ -186,7 +186,6 @@ export function validateEnv() {
 
     if (!result.success) {
       logger.error('❌ Error de validación de variables de entorno:');
-      logger.error(result.error.flatten().fieldErrors);
 
       // Mostrar un mensaje de error más amigable
       const errors = result.error.flatten().fieldErrors;
@@ -216,7 +215,7 @@ export function validateEnv() {
 
     return env;
   } catch (error) {
-    logger.error(error);
+    logger.error('Error de configuración', error);
     process.exit(1);
   }
 }

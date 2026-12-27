@@ -16,7 +16,6 @@
  * ```
  */
 
-import React from 'react';
 
 interface ErrorMessageProps {
   error?: Error | string | null;

@@ -35,7 +35,7 @@ export interface QualityConfig {
 /**
  * Configuraciones predefinidas por tipo de producto
  */
-export const QUALITY_PRESETS: Record<string, QualityConfig> = {
+export const QUALITY_PRESETS: Record<"small" | "large" | "textile" | "print3d", QualityConfig> = {
   // Productos textiles (camisetas, sudaderas, etc.)
   textile: {
     minWidth: 2000,

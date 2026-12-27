@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Paintbrush, Upload, FileText, X, Send, CheckCircle2 } from 'lucide-react';
 import type { DesignConfig, DesignMode } from '../../../types/configurator';
 import FileUploader from '../ui/FileUploader';

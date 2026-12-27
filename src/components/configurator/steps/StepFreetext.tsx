@@ -1,4 +1,3 @@
-import React from 'react';
 import type { ProductConfiguratorAttribute } from '../../../types/configurator';
 
 interface StepFreetextProps {

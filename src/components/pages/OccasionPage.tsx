@@ -33,7 +33,7 @@ const OccasionPage: React.FC<OccasionPageProps> = ({ slug }) => {
   const [sortBy, setSortBy] = useState<SortBy>('featured');
 
   const occasion = occasionsBySlug.get(slug);
-  const colors = occasionColorClasses[occasion?.color ?? 'cyan'] ?? occasionColorClasses['cyan'];
+  const colors = occasionColorClasses[occasion?.color ?? 'cyan'] ?? occasionColorClasses['cyan']!;
 
   useEffect(() => {
     if (!slug) return;
@@ -125,7 +125,7 @@ const OccasionPage: React.FC<OccasionPageProps> = ({ slug }) => {
               .filter((o) => o.slug !== slug)
               .slice(0, 8)
               .map((o) => {
-                const c = occasionColorClasses[o.color] ?? occasionColorClasses['cyan'];
+                const c = occasionColorClasses[o.color] ?? occasionColorClasses['cyan']!;
                 return (
                   <a
                     key={o.slug}

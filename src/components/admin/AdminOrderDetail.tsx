@@ -1,10 +1,16 @@
+import OrderHistory from './OrderHistory';
+import type {Entry} from '../../lib/production/history';
+import { useBatch } from './useBatch';
+import { transition } from '../../lib/production/batch';
+import { OrderPhoto } from './OrderPhoto';
+import GuestActions from './GuestActions';
 import { isTrial } from '../../lib/production/trial';
 import ApprovedImage from './ApprovedImage';
 import ShippingTools from './ShippingTools';
 import { PieceControls, Messages } from './PieceControls';
-import { currentStage, type Stage } from '../../lib/production/stages';
+import { steps, currentStage, type Stage } from '../../lib/production/stages';
 import OrderJourney from './OrderJourney';
-import { workflow } from '../../lib/production/flow';
+import { missingFile, workflow } from '../../lib/production/flow';
 import { figurePath, photoFilename, changeOrderStatus } from '../../lib/adminOrderActions';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { storage } from '../../lib/firebase';
@@ -159,7 +165,8 @@ const statusLabels: Record<string, string> = {
   cancelled: 'Cancelado',
 };
 
-const eur = (v: number | string | null | undefined) => '€' + Number(v ?? 0).toFixed(2);
+const eur = (v: number | string | null | undefined) =>
+  Number(v ?? 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 
 function extractStoragePath(url: string): string | null {
   if (!url) return null;
@@ -175,6 +182,7 @@ export default function AdminOrderDetail() {
   const [order, setOrder] = useState<
     | (Omit<OrderData, 'items'> & {
         items: OrderItem[];
+        source?: string;activity?:Entry[];readyNotice?:string;paymentConfirmedAt?:unknown;stockCapturedAt?:unknown;
         customerPhone?: string;
         paymentInfo: OrderData['paymentInfo'] & { cardLast4?: string };
       })
@@ -439,7 +447,10 @@ export default function AdminOrderDetail() {
     if (!confirmed)
       return ask({
         title: 'Registrar pago recibido',
-        body: `Comprueba en tu cuenta que han llegado ${Number(order.total).toFixed(2).replace('.', ',')} € con el concepto ${orderId.slice(0, 8)}. El cliente recibirá el correo de confirmación.`,
+        body:
+          order.source === 'whatsapp'
+            ? 'Confirma que ya has recibido ' + eur(order.total) + '. No se enviará ningún mensaje.'
+            : `Comprueba en tu cuenta que han llegado ${Number(order.total).toFixed(2).replace('.', ',')} € con el concepto ${orderId.slice(0, 8)}. El cliente recibirá el correo de confirmación.`,
         label: 'Sí, lo he recibido',
         run: () => void handleConfirmPayment(true),
       });
@@ -660,13 +671,7 @@ export default function AdminOrderDetail() {
       const data = await res.json();
       if (!res.ok || !data.success)
         return notify.error(data.error || 'No se pudo guardar la etapa.');
-      setOrder(
-        (old) =>
-          old && {
-            ...old,
-            items: old.items.map((row, i) => (i === itemIndex ? { ...row, ...data.patch } : row)),
-          }
-      );
+      await loadOrder(orderId);
       notify.success('Etapa guardada');
     } catch {
       notify.error('No se pudo confirmar la etapa. Actualiza la ficha.');
@@ -843,6 +848,16 @@ export default function AdminOrderDetail() {
     }
   };
 
+  const batchRows = (order?.items ?? []).map((piece, itemIndex) => ({
+    orderId: orderId || '',
+    itemIndex,
+    label: String(piece.customization?.option_nombre_caja || piece.name) + ' · ' + (itemIndex + 1),
+    ...transition(piece, !!order && workflow(order).paid, missingFile(piece)),
+  }));
+  const batch = useBatch(batchRows, savingStatus || loading, async () => {
+    if (orderId) await loadOrder(orderId);
+  });
+  const canBatch = workflow(order ?? {}).active && batchRows.length > 1;
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -867,6 +882,11 @@ export default function AdminOrderDetail() {
     return Number.isFinite(parsed.getTime()) ? parsed : null;
   };
   const orderDate = asDate(order.createdAt);
+ const entries:Entry[]=[];
+ if(orderDate)entries.push({at:orderDate.toISOString(),title:'Pedido recibido',detail:order.source==='whatsapp'?'WhatsApp':'Tienda'});
+ const paidAt=asDate(order.paymentConfirmedAt)||asDate(order.stockCapturedAt);
+ if(paidAt&&workflow(order).paid)entries.push({at:paidAt.toISOString(),title:'Pago confirmado',detail:eur(order.total)});
+ if(Array.isArray(order.activity))entries.push(...order.activity);
 
   return (
     <>
@@ -998,20 +1018,23 @@ export default function AdminOrderDetail() {
         </div>
       )}
 
-      <div className="min-h-screen bg-gray-50 py-8">
+      <div className="ia-desk min-h-screen bg-gray-50 py-8">
         <div className="container mx-auto px-6 max-w-6xl">
           <div className="mb-8">
             <a
               href="/admin/orders"
               className="inline-flex items-center gap-2 text-cyan-600 hover:text-cyan-700 font-bold mb-4"
             >
-              <Icon name="arrow-left" className="w-4 h-4" /> Volver a lista de pedidos
+              <Icon name="arrow-left" className="w-4 h-4" /> Pedidos
             </a>
             <h1 className="text-4xl font-black text-gray-800 mb-2">
-              Detalle del Pedido #{order.id?.slice(0, 8)}
+              Pedido #{order.id?.slice(0, 8)} {order.source === 'whatsapp' ? '· WhatsApp' : ''}
             </h1>
             <p className="text-gray-600">
-              Realizado el{' '}
+              <b>
+                {order.shippingInfo?.firstName} {order.shippingInfo?.lastName} · {eur(order.total)}
+              </b>{' '}
+              ·{' '}
               {orderDate?.toLocaleDateString('es-ES', {
                 day: 'numeric',
                 month: 'long',
@@ -1020,6 +1043,10 @@ export default function AdminOrderDetail() {
                 minute: '2-digit',
               })}
             </p>
+            <nav className="order-jumps" aria-label="Secciones del pedido">
+              <a href="#articulos">Productos ↓</a>
+              {orderId && <a href="#historial">Historial ↓</a>}
+            </nav>
           </div>
 
           {isTrial(order.id) && (
@@ -1028,9 +1055,20 @@ export default function AdminOrderDetail() {
               Los cambios se guardan en Firebase.
             </p>
           )}
+          {user &&
+            order.id &&
+            !isTrial(order.id) &&
+            (!order.userId || order.userId === 'guest') && (
+              <GuestActions
+                phone={order.source === 'whatsapp' ? order.shippingInfo?.phone : undefined}
+                id={order.id}
+                email={order.shippingInfo?.email}
+                token={() => user.getIdToken()}
+              />
+            )}
           <OrderJourney
             order={order}
-            busy={savingStatus}
+            busy={savingStatus || batch.busy}
             onDeliver={() => void handleStatusChange('delivered')}
             onShip={() =>
               setTrackingDialog({
@@ -1044,7 +1082,10 @@ export default function AdminOrderDetail() {
           />
           {!workflow(order).pickup &&
             !['cancelled', 'canceled', 'refunded'].includes(order.status) && (
-              <ShippingTools key={order.id} order={order} uid={user?.uid} />
+              <details className="ia-fold" open={workflow(order).canShip}>
+                <summary>Preparar paquete y etiqueta</summary>
+                <ShippingTools key={order.id} order={order} uid={user?.uid} />
+              </details>
             )}
           {workflow(order).stage === 2 && (
             <Messages
@@ -1080,229 +1121,260 @@ export default function AdminOrderDetail() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h2 className="text-2xl font-black text-gray-800 mb-4 inline-flex items-center gap-2">
+                <h2 id="articulos" tabIndex={-1} className="text-2xl font-black text-gray-800 mb-4 inline-flex items-center gap-2">
                   <Icon name="package" className="w-6 h-6" /> Productos
                 </h2>
 
+                {canBatch && batch.toolbar}
                 <div className="space-y-4">
                   {(order.items || []).map((item: OrderItem, index: number) => (
-                    <div
-                      key={index}
-                      className="flex flex-col sm:flex-row gap-4 p-4 bg-gray-50 rounded-xl"
-                    >
-                      <img
-                        src={safeImageSrc(item.image)}
-                        alt={item.name}
-                        className="w-24 h-24 object-cover rounded-lg"
-                        width={96}
-                        height={96}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
-                          <h3 className="font-bold text-gray-800 text-lg">{item.name}</h3>
-                        </div>
-                        <PieceControls
-                          piece={{
-                            ...item,
-                            name: item.name.endsWith(' · ' + item.customization?.option_nombre_caja)
-                              ? item.name
-                              : [item.name, item.customization?.option_nombre_caja]
-                                  .filter(Boolean)
-                                  .join(' · '),
-                          }}
-                          position={index + 1}
-                          demo={isTrial(order.id)}
-                          phone={order.shippingInfo?.phone || order.customerPhone}
-                          customer={order.shippingInfo?.firstName}
-                          closed={!workflow(order).active || item.productionStatus === 'shipped'}
-                          busy={savingStatus}
-                          change={(s) => void changeStage(index, s)}
-                        />
-                        {item.approvedAt && orderId && user && (
-                          <ApprovedImage
-                            key={item.approvedAt}
-                            id={orderId}
-                            line={index}
-                            approval={item.approvedAt}
-                            exists={!!item.approvedImage}
+                    <div className="ia-batch-row" key={index}>
+                      {canBatch && batch.check(batchRows[index]!)}
+                      <details className="ia-piece">
+                        <summary>
+                          <img src={safeImageSrc(item.image)} alt="" width={46} height={46} />
+                          <span>
+                            <b>
+                              {index + 1}.{' '}
+                              {String(item.customization?.option_nombre_caja || item.name)}
+                            </b>
+                            <small>
+                              {item.quantity > 1 ? item.quantity + ' × ' : ''}
+                              {item.customization?.option_nombre_caja ? item.name : 'Artículo'}
+                            </small>
+                          </span>
+                          <em data-stage={currentStage(item)}>
+                            {order.status === 'delivered'
+                              ? 'Entregado'
+                              : order.status === 'shipped'
+                                ? 'Enviado'
+                                : steps[currentStage(item)]}
+                          </em>
+                        </summary>
+                        <div className="min-w-0">
+                          {order.source === 'whatsapp' &&
+                            orderId &&
+                            workflow(order).active &&
+                            item.customization?.designMode === 'send-later' && (
+                              <OrderPhoto
+                                id={orderId}
+                                index={index}
+                                reload={() => void loadOrder(orderId)}
+                              />
+                            )}
+                          <PieceControls
+                            piece={{
+                              ...item,
+                              name: item.name.endsWith(
+                                ' · ' + item.customization?.option_nombre_caja
+                              )
+                                ? item.name
+                                : [item.name, item.customization?.option_nombre_caja]
+                                    .filter(Boolean)
+                                    .join(' · '),
+                            }}
+                            position={index + 1}
+                            demo={isTrial(order.id)}
+                            phone={order.shippingInfo?.phone || order.customerPhone}
+                            customer={order.shippingInfo?.firstName}
                             closed={!workflow(order).active || item.productionStatus === 'shipped'}
-                            token={() => user.getIdToken()}
+                            busy={savingStatus || batch.busy}
+                            change={(s) => void changeStage(index, s)}
                           />
-                        )}
-                        {item.variantName && (
-                          <p className="text-sm text-gray-500">Variante: {item.variantName}</p>
-                        )}
+                          <details className="ia-files">
+                            <summary>Fotos, personalización y notas</summary>
+                            {item.approvedAt && orderId && user && (
+                              <ApprovedImage
+                                key={item.approvedAt}
+                                id={orderId}
+                                line={index}
+                                approval={item.approvedAt}
+                                exists={!!item.approvedImage}
+                                closed={
+                                  !workflow(order).active || item.productionStatus === 'shipped'
+                                }
+                                token={() => user.getIdToken()}
+                              />
+                            )}
+                            {item.variantName && (
+                              <p className="text-sm text-gray-500">Variante: {item.variantName}</p>
+                            )}
 
-                        {/* Detalles de personalización */}
-                        {item.customization && (
-                          <div className="mt-3 p-3 bg-purple-50 border-l-4 border-purple-500 rounded-lg">
-                            <p className="text-sm text-purple-700 font-bold mb-2 flex items-center gap-2">
-                              <Icon name="sparkles" className="w-4 h-4" />
-                              Personalizado - {item.customization.categoryName || 'Producto'}
-                            </p>
+                            {/* Detalles de personalización */}
+                            {item.customization && (
+                              <div className="mt-3 p-3 bg-purple-50 border-l-4 border-purple-500 rounded-lg">
+                                <p className="text-sm text-purple-700 font-bold mb-2 flex items-center gap-2">
+                                  <Icon name="sparkles" className="w-4 h-4" />
+                                  Personalizado - {item.customization.categoryName || 'Producto'}
+                                </p>
 
-                            {/* Valores de personalización */}
-                            {item.customization.values && (
-                              <div className="space-y-2 mt-2">
-                                {item.customization.values.map(
-                                  (field: CustomizationField, idx: number) => {
-                                    const resolvedUrl = resolveFieldUrl(field);
+                                {/* Valores de personalización */}
+                                {item.customization.values && (
+                                  <div className="space-y-2 mt-2">
+                                    {item.customization.values.map(
+                                      (field: CustomizationField, idx: number) => {
+                                        const resolvedUrl = resolveFieldUrl(field);
 
-                                    return (
-                                      <div key={idx} className="text-sm">
-                                        <span className="font-semibold text-gray-700">
-                                          {field.fieldLabel}:
-                                        </span>
+                                        return (
+                                          <div key={idx} className="text-sm">
+                                            <span className="font-semibold text-gray-700">
+                                              {field.fieldLabel}:
+                                            </span>
 
-                                        {/* Si tiene imagen, mostrarla */}
-                                        {resolvedUrl ? (
-                                          <div className="mt-2 ml-4">
-                                            <div className="flex items-start gap-3">
-                                              <img
-                                                src={resolvedUrl}
-                                                alt={field.fieldLabel}
-                                                className="w-32 h-32 object-contain border-2 border-purple-200 rounded-lg bg-white flex-shrink-0"
-                                              />
+                                            {/* Si tiene imagen, mostrarla */}
+                                            {resolvedUrl ? (
+                                              <div className="mt-2 ml-4">
+                                                <div className="flex items-start gap-3">
+                                                  <img
+                                                    src={resolvedUrl}
+                                                    alt={field.fieldLabel}
+                                                    className="w-32 h-32 object-contain border-2 border-purple-200 rounded-lg bg-white flex-shrink-0"
+                                                  />
 
-                                              {/* Botón de descarga */}
-                                              <button
-                                                onClick={() =>
-                                                  handleImageDownload(field, item.name)
-                                                }
-                                                className="px-3 py-2 bg-cyan-500 text-white rounded-lg font-bold hover:bg-cyan-600 transition-all flex items-center gap-2 text-sm flex-shrink-0"
-                                                title="Descargar imagen del cliente para editar y producir"
-                                              >
-                                                <Icon name="download" className="w-4 h-4" />
-                                                Descargar
-                                              </button>
-                                            </div>
+                                                  {/* Botón de descarga */}
+                                                  <button
+                                                    onClick={() =>
+                                                      handleImageDownload(field, item.name)
+                                                    }
+                                                    className="px-3 py-2 bg-cyan-500 text-white rounded-lg font-bold hover:bg-cyan-600 transition-all flex items-center gap-2 text-sm flex-shrink-0"
+                                                    title="Descargar imagen del cliente para editar y producir"
+                                                  >
+                                                    <Icon name="download" className="w-4 h-4" />
+                                                    Descargar
+                                                  </button>
+                                                </div>
 
-                                            {/* Mostrar transformaciones si existen */}
-                                            {field.imageTransform && (
-                                              <div className="mt-2 text-xs text-gray-600 space-y-0.5">
-                                                <p>
-                                                  • X={field.imageTransform.x.toFixed(1)}%, Y=
-                                                  {field.imageTransform.y.toFixed(1)}%
-                                                </p>
-                                                <p>
-                                                  • Escala:{' '}
-                                                  {(field.imageTransform.scale * 100).toFixed(0)}%
-                                                </p>
-                                                {field.imageTransform.rotation !== 0 && (
-                                                  <p>
-                                                    • Rotación: {field.imageTransform.rotation}°
-                                                  </p>
+                                                {/* Mostrar transformaciones si existen */}
+                                                {field.imageTransform && (
+                                                  <div className="mt-2 text-xs text-gray-600 space-y-0.5">
+                                                    <p>
+                                                      • X={field.imageTransform.x.toFixed(1)}%, Y=
+                                                      {field.imageTransform.y.toFixed(1)}%
+                                                    </p>
+                                                    <p>
+                                                      • Escala:{' '}
+                                                      {(field.imageTransform.scale * 100).toFixed(
+                                                        0
+                                                      )}
+                                                      %
+                                                    </p>
+                                                    {field.imageTransform.rotation !== 0 && (
+                                                      <p>
+                                                        • Rotación: {field.imageTransform.rotation}°
+                                                      </p>
+                                                    )}
+                                                  </div>
                                                 )}
                                               </div>
+                                            ) : (
+                                              /* Si es un valor simple (color, talla, etc.) */
+                                              <span className="ml-2 text-gray-600">
+                                                {field.displayValue || field.value}
+                                              </span>
+                                            )}
+
+                                            {/* Mostrar precio adicional si existe */}
+                                            {field.priceModifier && field.priceModifier > 0 && (
+                                              <span className="ml-2 text-xs text-green-600">
+                                                (+{eur(field.priceModifier)})
+                                              </span>
                                             )}
                                           </div>
-                                        ) : (
-                                          /* Si es un valor simple (color, talla, etc.) */
-                                          <span className="ml-2 text-gray-600">
-                                            {field.displayValue || field.value}
-                                          </span>
-                                        )}
-
-                                        {/* Mostrar precio adicional si existe */}
-                                        {field.priceModifier && field.priceModifier > 0 && (
-                                          <span className="ml-2 text-xs text-green-600">
-                                            (+{eur(field.priceModifier)})
-                                          </span>
-                                        )}
-                                      </div>
-                                    );
-                                  }
+                                        );
+                                      }
+                                    )}
+                                  </div>
                                 )}
+
+                                {/* Detalle configurador V2 (formato flat, sin `values`) */}
+                                <ConfiguratorDetails customization={item.customization} />
+
+                                {/* Preview visual del mockup */}
+                                <OrderItemPreview item={item} signedUrls={signedUrls} />
                               </div>
                             )}
 
-                            {/* Detalle configurador V2 (formato flat, sin `values`) */}
-                            <ConfiguratorDetails customization={item.customization} />
-
-                            {/* Preview visual del mockup */}
-                            <OrderItemPreview item={item} signedUrls={signedUrls} />
-                          </div>
-                        )}
-
-                        <div className="flex items-center justify-between mt-3">
-                          <span className="text-gray-600">
-                            Cantidad: <strong>{item.quantity}</strong>
-                          </span>
-                          <span className="text-gray-600">
-                            Precio unitario: <strong>{eur(item.price)}</strong>
-                          </span>
-                          <span className="font-bold text-cyan-600 text-lg">
-                            {eur(Number(item.price ?? 0) * Number(item.quantity ?? 0))}
-                          </span>
-                        </div>
-
-                        {/* Notas de producción internas */}
-                        <div className="mt-4 pt-4 border-t border-gray-200">
-                          <div className="flex items-center gap-2 mb-2">
-                            <Icon name="pen" className="w-4 h-4 text-orange-600" />
-                            <span className="font-bold text-sm text-gray-700">
-                              Notas de Producción (Interno)
-                            </span>
-                          </div>
-
-                          {editingNotes[index] ? (
-                            /* Modo edición */
-                            <div className="space-y-2">
-                              <textarea
-                                value={notesContent[index] || ''}
-                                onChange={(e) =>
-                                  setNotesContent({ ...notesContent, [index]: e.target.value })
-                                }
-                                placeholder="Ej: Usar tela premium, Cliente pidió entrega urgente, Revisar colores antes de imprimir..."
-                                className="w-full px-3 py-2 border-2 border-orange-300 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none resize-none text-sm"
-                                rows={3}
-                              />
-                              <div className="flex gap-2">
-                                <button
-                                  onClick={() => handleSaveProductionNotes(index)}
-                                  className="px-3 py-1.5 bg-green-500 text-white rounded-lg font-bold hover:bg-green-600 transition-all text-sm flex items-center gap-1"
-                                >
-                                  <Icon name="save" className="w-4 h-4" />
-                                  Guardar
-                                </button>
-                                <button
-                                  onClick={() => handleCancelEditNotes(index)}
-                                  className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg font-bold hover:bg-gray-300 transition-all text-sm"
-                                >
-                                  Cancelar
-                                </button>
-                              </div>
+                            <div className="flex items-center justify-between mt-3">
+                              <span className="text-gray-600">
+                                Cantidad: <strong>{item.quantity}</strong>
+                              </span>
+                              <span className="text-gray-600">
+                                Precio unitario: <strong>{eur(item.price)}</strong>
+                              </span>
+                              <span className="font-bold text-cyan-600 text-lg">
+                                {eur(Number(item.price ?? 0) * Number(item.quantity ?? 0))}
+                              </span>
                             </div>
-                          ) : (
-                            /* Modo lectura */
-                            <div>
-                              {item.productionNotes ? (
-                                <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 relative group">
-                                  <p className="text-sm text-gray-700 whitespace-pre-wrap">
-                                    {item.productionNotes}
-                                  </p>
-                                  <button
-                                    onClick={() =>
-                                      handleStartEditNotes(index, item.productionNotes)
+
+                            {/* Notas de producción internas */}
+                            <div className="mt-4 pt-4 border-t border-gray-200">
+                              <div className="flex items-center gap-2 mb-2">
+                                <Icon name="pen" className="w-4 h-4 text-orange-600" />
+                                <span className="font-bold text-sm text-gray-700">
+                                  Notas de Producción (Interno)
+                                </span>
+                              </div>
+
+                              {editingNotes[index] ? (
+                                /* Modo edición */
+                                <div className="space-y-2">
+                                  <textarea
+                                    value={notesContent[index] || ''}
+                                    onChange={(e) =>
+                                      setNotesContent({ ...notesContent, [index]: e.target.value })
                                     }
-                                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity px-2 py-1 bg-orange-500 text-white rounded text-xs font-bold hover:bg-orange-600"
-                                  >
-                                    Editar
-                                  </button>
+                                    placeholder="Ej: Usar tela premium, Cliente pidió entrega urgente, Revisar colores antes de imprimir..."
+                                    className="w-full px-3 py-2 border-2 border-orange-300 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none resize-none text-sm"
+                                    rows={3}
+                                  />
+                                  <div className="flex gap-2">
+                                    <button
+                                      onClick={() => handleSaveProductionNotes(index)}
+                                      className="px-3 py-1.5 bg-green-500 text-white rounded-lg font-bold hover:bg-green-600 transition-all text-sm flex items-center gap-1"
+                                    >
+                                      <Icon name="save" className="w-4 h-4" />
+                                      Guardar
+                                    </button>
+                                    <button
+                                      onClick={() => handleCancelEditNotes(index)}
+                                      className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg font-bold hover:bg-gray-300 transition-all text-sm"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
                                 </div>
                               ) : (
-                                <button
-                                  onClick={() => handleStartEditNotes(index)}
-                                  className="w-full px-3 py-2 border-2 border-dashed border-orange-300 rounded-lg text-orange-600 hover:bg-orange-50 hover:border-orange-400 transition-all text-sm font-medium flex items-center justify-center gap-2"
-                                >
-                                  <Icon name="plus" className="w-4 h-4" />
-                                  Agregar notas para el equipo de producción
-                                </button>
+                                /* Modo lectura */
+                                <div>
+                                  {item.productionNotes ? (
+                                    <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 relative group">
+                                      <p className="text-sm text-gray-700 whitespace-pre-wrap">
+                                        {item.productionNotes}
+                                      </p>
+                                      <button
+                                        onClick={() =>
+                                          handleStartEditNotes(index, item.productionNotes)
+                                        }
+                                        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity px-2 py-1 bg-orange-500 text-white rounded text-xs font-bold hover:bg-orange-600"
+                                      >
+                                        Editar
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleStartEditNotes(index)}
+                                      className="w-full px-3 py-2 border-2 border-dashed border-orange-300 rounded-lg text-orange-600 hover:bg-orange-50 hover:border-orange-400 transition-all text-sm font-medium flex items-center justify-center gap-2"
+                                    >
+                                      <Icon name="plus" className="w-4 h-4" />
+                                      Agregar notas para el equipo de producción
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
-                          )}
+                          </details>
                         </div>
-                      </div>
+                      </details>
                     </div>
                   ))}
                 </div>
@@ -1325,10 +1397,9 @@ export default function AdminOrderDetail() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h2 className="text-2xl font-black text-gray-800 mb-4 inline-flex items-center gap-2">
-                  <Icon name="map-pin" className="w-6 h-6" /> Dirección de Envío
-                </h2>
+              <details className="ia-fold">
+                <summary>Cliente y dirección</summary>
+
                 <div className="space-y-2 text-gray-700">
                   <p className="font-bold text-lg">
                     {order.shippingInfo?.firstName || '—'} {order.shippingInfo?.lastName || ''}
@@ -1354,44 +1425,22 @@ export default function AdminOrderDetail() {
                     </div>
                   )}
                 </div>
-              </div>
+              </details>
             </div>
+            <div className="space-y-4">
+              {orderId && !isTrial(orderId) && order.paymentStatus === "paid" && <a className="block rounded-xl border p-4 font-bold text-purple-800" href={"/admin/rentabilidad?pedido="+encodeURIComponent(orderId)}>Costes y rentabilidad del pedido →</a>}
+              {orderId&&<div id="historial" tabIndex={-1}><OrderHistory entries={entries} notice={workflow(order).stage===2?order.readyNotice:undefined} id={orderId} reload={()=>loadOrder(orderId)}/></div>}
+              <details className="ia-fold" open={!workflow(order).paid}>
+                <summary>
+                  Pago · {order.paymentStatus === 'paid' ? 'Confirmado' : 'Revisar'}
+                </summary>
 
-            <div className="space-y-6">
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h2 className="text-xl font-black text-gray-800 mb-4">Estado del Pedido</h2>
-                <select
-                  disabled={savingStatus}
-                  value={order.status}
-                  onChange={(e) => handleStatusChange(e.target.value)}
-                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl font-bold text-lg focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200 outline-none"
-                >
-                  {Object.entries(statusLabels).map(([status, label]) => (
-                    <option
-                      disabled={['paid', 'shipped', 'delivered'].includes(status)}
-                      key={status}
-                      value={status}
-                    >
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-sm text-gray-500 mt-2">
-                  Última actualización:{' '}
-                  {asDate(order.updatedAt)?.toLocaleString('es-ES') ?? 'No disponible'}
-                </p>
-              </div>
-
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h2 className="text-xl font-black text-gray-800 mb-4 inline-flex items-center gap-2">
-                  <Icon name="credit-card" className="w-5 h-5" /> Método de Pago
-                </h2>
                 <p className="text-gray-700 font-medium">
                   {order.paymentInfo?.method === 'card' && 'Tarjeta'}
                   {order.paymentInfo?.method === 'bizum' && 'Bizum'}
                   {order.paymentInfo?.method === 'paypal' && 'PayPal'}
                   {order.paymentInfo?.method === 'transfer' && 'Transferencia'}
-                  {order.paymentInfo?.method === 'cash' && 'Contra Reembolso'}
+                  {order.paymentInfo?.method === 'cash' && 'Efectivo'}
                 </p>
                 {order.paymentInfo?.cardLast4 && (
                   <p className="text-sm text-gray-500 mt-1">
@@ -1422,10 +1471,34 @@ export default function AdminOrderDetail() {
                     </button>
                   )}
                 </div>
-              </div>
+              </details>
+              <details className="ia-fold">
+                <summary>Estado · {statusLabels[order.status] || order.status}</summary>
 
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h2 className="text-xl font-black text-gray-800 mb-4">Acciones</h2>
+                <select
+                  disabled={savingStatus}
+                  value={order.status}
+                  onChange={(e) => handleStatusChange(e.target.value)}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl font-bold text-lg focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200 outline-none"
+                >
+                  {Object.entries(statusLabels).map(([status, label]) => (
+                    <option
+                      disabled={['paid', 'shipped', 'delivered'].includes(status)}
+                      key={status}
+                      value={status}
+                    >
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-sm text-gray-500 mt-2">
+                  Última actualización:{' '}
+                  {asDate(order.updatedAt)?.toLocaleString('es-ES') ?? 'No disponible'}
+                </p>
+              </details>
+              <details className="ia-fold">
+                <summary>Archivos, factura y contacto</summary>
+
                 <div className="space-y-3">
                   {/* Descarga masiva de imágenes - destacado */}
                   {(() => {
@@ -1473,7 +1546,7 @@ export default function AdminOrderDetail() {
                     <Icon name="mail" className="w-5 h-5" /> Enviar Email
                   </a>
                 </div>
-              </div>
+              </details>
             </div>
           </div>
         </div>

@@ -11,7 +11,7 @@ import { safeImageSrc } from '../../lib/placeholders';
 interface ComparisonRow {
   label: string;
   key: keyof CompareItem | 'actions';
-  render?: (item: CompareItem) => React.ReactNode;
+  render: (item: CompareItem) => React.ReactNode;
 }
 
 // ============================================================================
@@ -122,7 +122,7 @@ export default function ProductComparison() {
                 name: item.name,
                 price: item.price,
                 quantity: 1,
-                image: item.image,
+                image: safeImageSrc(item.image),
                 category: item.category,
               });
               notify.success(`${item.name} agregado al carrito`);
@@ -184,7 +184,7 @@ export default function ProductComparison() {
           </p>
           <div className="flex items-center justify-center gap-4 mb-6">
             <div className="w-16 h-16 rounded-lg overflow-hidden border-2 border-purple-300">
-              {items[0].image ? (
+              {items[0]?.image ? (
                 <img
                   src={safeImageSrc(items[0].image)}
                   alt={items[0].name}
@@ -268,7 +268,7 @@ export default function ProductComparison() {
                   <td className="px-6 py-4 font-medium text-gray-700 align-top">{row.label}</td>
                   {items.map((item) => (
                     <td key={item.id} className="px-4 py-4 align-top">
-                      {row.render ? row.render(item) : (item[row.key] as string) || '-'}
+                      {row.render(item)}
                     </td>
                   ))}
                 </tr>

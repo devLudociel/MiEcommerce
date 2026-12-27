@@ -201,8 +201,9 @@ export function getWishlist(): WishlistItem[] {
 export function toggleWishlist(item: WishlistItem) {
   const items = readWishlist(currentUserId);
   const exists = items.some((i) => i.id === item.id);
-  const sanitizedItem = sanitizeWishlistItems([item])[0];
-  const next = exists ? items.filter((i) => i.id !== item.id) : [...items, sanitizedItem];
+  const sanitized = sanitizeWishlistItems([item]);
+  const [sanitizedItem] = sanitized;
+  const next = exists ? items.filter((i) => i.id !== item.id) : [...items, ...sanitized];
   writeWishlist(next);
 
   if (!exists && sanitizedItem) {

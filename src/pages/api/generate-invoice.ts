@@ -149,11 +149,10 @@ export const GET: APIRoute = async ({ request, url }) => {
     };
 
     const docDefinition = generateInvoiceDefinition(invoiceData);
-    const itemsLen = Array.isArray((order as any).items) ? (order as any).items.length : 0;
 
     // PERFORMANCE: Lazy load PdfPrinter solo cuando se necesita generar PDF
     // Esto mejora el cold start del servidor
-    const { default: PdfPrinter } = await import('pdfmake/src/printer');
+    const { default: PdfPrinter } = await import('pdfmake');
     const printer = new PdfPrinter(fonts);
     const pdfDoc = printer.createPdfKitDocument(docDefinition);
 
@@ -163,7 +162,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       pdfDoc.on('end', () => {
         const pdfBuffer = Buffer.concat(chunks);
         resolve(
-          new Response(pdfBuffer, {
+          new Response(new Uint8Array(pdfBuffer), {
             status: 200,
             headers: {
               'Content-Type': 'application/pdf',

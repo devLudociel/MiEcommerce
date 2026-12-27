@@ -62,7 +62,7 @@ export function useAsync<T, TArgs extends unknown[] = unknown[]>(
   asyncFunction: (...args: TArgs) => Promise<T>,
   options: UseAsyncOptions<T> = {}
 ): UseAsyncReturn<T, TArgs> {
-  const { immediate = false, onSuccess, onError, name = 'AsyncOperation' } = options;
+  const { onSuccess, onError, name = 'AsyncOperation' } = options;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
