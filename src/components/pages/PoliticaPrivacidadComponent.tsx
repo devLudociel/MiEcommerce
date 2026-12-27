@@ -280,8 +280,9 @@ export default function PoliticaPrivacidadComponent() {
             <div className="bg-magenta-50 border-l-4 border-magenta-500 p-4 rounded">
               <h4 className="font-bold mb-2">💳 Pasarelas de Pago</h4>
               <p className="text-sm">
-                Utilizamos servicios de pago seguros (Stripe, PayPal) que procesan los datos de pago
-                según sus propias políticas de privacidad. No almacenamos datos de tarjetas.
+                Los pagos con tarjeta los procesa Stripe según su propia política de privacidad. No
+                almacenamos datos de tarjetas. Los pagos por Bizum se hacen desde la aplicación de
+                tu banco.
               </p>
             </div>
 

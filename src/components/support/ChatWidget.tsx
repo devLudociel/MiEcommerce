@@ -43,7 +43,7 @@ type WidgetView = 'closed' | 'main' | 'faq' | 'faq-detail' | 'contact';
 const WHATSAPP_NUMBER = '34645341452';
 const WHATSAPP_MESSAGE =
   '¡Hola ImprimeArte! 👋 Tengo una consulta sobre sus servicios de impresión y personalización. ¿Podrían ayudarme?';
-const SUPPORT_EMAIL = 'soporte@imprimeartes.com';
+const SUPPORT_EMAIL = 'info@imprimearte.es';
 
 const QUICK_QUESTIONS: QuickQuestion[] = [
   {
@@ -62,7 +62,7 @@ const QUICK_QUESTIONS: QuickQuestion[] = [
     id: '3',
     question: '¿Cuáles son los métodos de pago?',
     answer:
-      'Aceptamos tarjetas de crédito/débito (Visa, Mastercard, American Express) a través de Stripe. El pago es 100% seguro y tus datos están protegidos.',
+      'Puedes pagar con tarjeta de crédito o débito (Visa, Mastercard, American Express) a través de Stripe, o por Bizum. Los pedidos por Bizum se empiezan a preparar cuando recibimos el pago.',
   },
   {
     id: '4',

@@ -351,7 +351,7 @@ export default function NewsletterCampaignPanel() {
                 value={productUrl}
                 onChange={(e) => setProductUrl(e.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                placeholder="https://imprimearte.com/producto/camiseta-personalizada"
+                placeholder="https://imprimearte.es/producto/camiseta-personalizada"
                 required
               />
             </div>

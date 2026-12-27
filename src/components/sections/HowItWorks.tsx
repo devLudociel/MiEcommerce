@@ -19,7 +19,7 @@ export default function HowItWorks() {
       number: '3',
       icon: '💳',
       title: 'Realiza el pago',
-      description: 'Pago 100% seguro con tarjeta, PayPal o usa tu monedero',
+      description: 'Paga de forma segura con tarjeta o por Bizum',
       color: 'from-orange-500 to-red-500',
     },
     {

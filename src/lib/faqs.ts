@@ -342,7 +342,7 @@ export const DEFAULT_FAQS: Omit<FAQInput, 'order'>[] = [
     category: 'pagos',
     question: '¿Qué métodos de pago aceptan?',
     answer:
-      'Aceptamos tarjetas de crédito y débito (Visa, Mastercard, American Express), PayPal, transferencia bancaria y pago contra reembolso. Todos los pagos con tarjeta están protegidos con tecnología de encriptación SSL.',
+      'Aceptamos tarjetas de crédito y débito (Visa, Mastercard, American Express) y Bizum. Todos los pagos con tarjeta están protegidos con tecnología de encriptación SSL.',
     active: true,
   },
   {
