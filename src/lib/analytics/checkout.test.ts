@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { sendMetaPurchaseEvent } from './metaConversions';
-import { trackFBPurchase } from './facebookPixel';
+import { trackFBFigureSet, trackFBPurchase } from './facebookPixel';
 import type { OrderData } from '../../types/firebase';
 import { acceptedEmailId } from '../email/acceptedEmailId';
 
@@ -59,4 +59,32 @@ it('solo mide pedidos cobrados con consentimiento y comparte el ID con el píxel
   expect(fb).toHaveBeenCalledWith('track', 'Purchase', expect.objectContaining({ value: 55 }), {
     eventID: event.event_id,
   });
+});
+
+it('agrupa las figuras sin enviar fotos, nombres personalizados ni eventos sin permiso', () => {
+  const fb = vi.fn();
+  window.fbq = fb;
+  const items = [49.97, 49.97, 49.96].map((price) => ({
+    slug: 'figuras-personalizadas-3d',
+    price,
+    quantity: 1,
+    name: 'MINIYO',
+    customization: { option_nombre_caja: 'Privado', uploadedImagePath: 'foto.png' },
+  }));
+  for (const name of ['CustomizeProduct', 'AddToCart'] as const) {
+    localStorage.setItem('analytics_consent', 'denied');
+    expect(trackFBFigureSet(name, items)).toBe(false);
+    expect(fb).not.toHaveBeenCalled();
+    localStorage.setItem('analytics_consent', 'granted');
+    expect(trackFBFigureSet(name, items)).toBe(true);
+    expect(fb).toHaveBeenCalledTimes(1);
+    expect(fb.mock.calls[0]?.[2]).toMatchObject({
+      value: 149.9,
+      currency: 'EUR',
+      num_items: 3,
+      content_ids: ['figuras-personalizadas-3d'],
+    });
+    expect(JSON.stringify(fb.mock.calls)).not.toMatch(/Privado|foto.png/);
+    fb.mockClear();
+  }
 });

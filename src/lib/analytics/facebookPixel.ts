@@ -248,6 +248,24 @@ export function trackFBProductView(product: {
   console.log('[FB Pixel] View content:', product.name);
 }
 
+/** Una acción de MINIYO conserva el precio exacto de cada figura y sus extras. */
+export function trackFBFigureSet(event: 'CustomizeProduct' | 'AddToCart', items: AnalyticsItem[]) {
+  if (!hasFbq() || !items.length) return false;
+  const contents = buildContents(items);
+  if (contents.length !== items.length) return false;
+  window.fbq!('track', event, {
+    content_ids: [...new Set(contents.map(item => item.id))],
+    content_type: 'product',
+    content_name: items[0]?.name,
+    content_category: items[0]?.category || 'General',
+    contents,
+    num_items: contentsNumItems(contents),
+    value: contentsValue(contents),
+    currency: 'EUR',
+  });
+  return true;
+}
+
 /**
  * Track add to cart (AddToCart)
  */

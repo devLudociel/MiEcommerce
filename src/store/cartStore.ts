@@ -9,7 +9,7 @@ import { withRetry } from '../lib/resilience';
 import { debounce } from '../lib/utils/debounce';
 import { klaviyoAddedToCart } from '../lib/klaviyo';
 import { safeImageSrc } from '../lib/placeholders';
-import { trackAddToCart } from '../lib/analytics';
+import { FB, GA4, trackAddToCart } from '../lib/analytics';
 
 export interface CartItem {
   id: string;
@@ -317,6 +317,7 @@ export const setCurrentUserId = (userId: string | null): void => {
 // Guardar el conjunto completo antes de navegar al carrito de una cuenta.
 export async function addFigureSet(items: CartItem[]) {
   for (const item of items) addToCart(item, true);
+  FB.trackFBFigureSet('AddToCart', items);
   if (currentUserId) await saveCartToFirestore(currentUserId, cartStore.get());
 }
 
@@ -379,7 +380,7 @@ export function addToCart(item: CartItem, batch = false): void {
 
   // Klaviyo event: Added to Cart
   const catalogId = sanitizedItem.slug || sanitizedItem.productSlug || sanitizedItem.id;
-  trackAddToCart({
+  const analyticsItem = {
     id: sanitizedItem.id,
     slug: catalogId,
     productSlug: catalogId,
@@ -387,7 +388,9 @@ export function addToCart(item: CartItem, batch = false): void {
     price: sanitizedItem.price,
     quantity: sanitizedItem.quantity,
     category: sanitizedItem.category,
-  });
+  };
+  if (batch) GA4.trackAddToCart(analyticsItem);
+  else trackAddToCart(analyticsItem);
 
   klaviyoAddedToCart({
     productId: sanitizedItem.id,

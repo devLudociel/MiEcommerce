@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { ANALYTICS_READY_EVENT, FB } from '../../lib/analytics';
+import { useEffect, useRef, useState } from 'react';
 import { getAuth } from 'firebase/auth';
 import { ref, uploadBytes } from 'firebase/storage';
 import { storage } from '../../lib/firebase';
@@ -70,6 +71,21 @@ export default function MiniOrder({ product }: { product: ConfigurableProduct })
       price: Math.round((prices[i]! + extras.reduce((v, e) => v + e.price, 0)) * 100) / 100,
     };
   });
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    const track = () => {
+      if (started.current) return;
+      const name = 'MINIYO ' + style.name + ' · ' + selected.name;
+      const items = rows.map(({ price }) => ({ slug: miniSlug, name, price, quantity: 1 }));
+      if (!FB.trackFBFigureSet('CustomizeProduct', items)) return;
+      started.current = true;
+    };
+    track();
+    window.addEventListener(ANALYTICS_READY_EVENT, track);
+    return () => window.removeEventListener(ANALYTICS_READY_EVENT, track);
+  }, [rows, selected.name, style.name]);
+
   const total = rows.reduce((sum, r) => sum + r.price, 0);
   const image =
     '/tienda/mini-' +

@@ -386,7 +386,7 @@ export default function ProductDetail({ id, slug }: Props) {
   const handleCustomize = useCallback(() => {
     if (!uiProduct?.customizable) return;
     const catalogId = uiProduct.slug || uiProduct.id;
-    trackCustomizeProduct({
+    if (uiProduct.slug !== figureSlug) trackCustomizeProduct({
       id: uiProduct.id,
       slug: catalogId,
       productSlug: catalogId,

@@ -13,7 +13,7 @@ import { addToCart } from '../../store/cartStore';
 import { notify } from '../../lib/notifications';
 import { logger } from '../../lib/logger';
 import { safeImageSrc } from '../../lib/placeholders';
-import { trackCustomizeProduct, trackCustomEvent } from '../../lib/analytics';
+import { GA4, trackCustomizeProduct, trackCustomEvent } from '../../lib/analytics';
 import { klaviyoIdentify, klaviyoStartedConfigurator } from '../../lib/klaviyo';
 import {workshopConfig} from '../../lib/configurator/workshop';
 import { editionFor, miniSlug } from '../../lib/miniyo';
@@ -790,7 +790,9 @@ export default function ProductConfigurator({ productId }: ProductConfiguratorPr
         ? sizeGridUnitPrice
         : pricing.total / Math.max(quantity, 1);
 
-    trackCustomizeProduct(
+    // MiniOrder conoce los precios finales del pack y emite su propio evento de Meta.
+    if (product.slug === miniSlug) GA4.trackDesignCreated(product.name);
+    else trackCustomizeProduct(
       {
         id: product.id,
         slug: catalogId,

@@ -8,6 +8,19 @@ for (const pack of [
     expect(['localhost', '127.0.0.1']).toContain(new URL(baseURL!).hostname);
     await page.clock.setFixedTime(new Date('2026-12-26T12:00:00Z'));
     await page.setViewportSize({ width: pack.width, height: 844 });
+    // Captura local: el píxel nunca se conecta a Meta durante esta prueba.
+    const events: Array<{ name: string; value: number; num_items: number }> = [];
+    page.on('console', (msg) => {
+      if (msg.text().startsWith('pixel-test:')) events.push(JSON.parse(msg.text().slice(11)));
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem('analytics_consent', 'granted');
+      Object.assign(window, {
+        fbq: (action: string, name: string, data: object) => {
+          if (action === 'track') console.log('pixel-test:' + JSON.stringify({ name, ...data }));
+        },
+      });
+    });
     const origin = new URL(baseURL!).origin;
     await page.route('**/*', (route) =>
       new URL(route.request().url()).origin === origin && route.request().method() === 'GET'
@@ -168,4 +181,14 @@ for (const pack of [
     await expect(instructions).toContainText('mini-tes');
     await expect(page.getByText(/Incluye un enlace privado/)).toBeVisible();
     expect(privateOrderCalls).toBe(0);
+    for (const [name, value] of [
+      ['CustomizeProduct', 149.9],
+      ['AddToCart', pack.total],
+      ['InitiateCheckout', pack.total],
+    ] as const) {
+      const matches = events.filter((event) => event.name === name);
+      expect(matches, name).toHaveLength(1);
+      expect(matches[0]).toMatchObject({ value, currency: 'EUR', num_items: 3 });
+    }
+    expect(events.some((event) => event.name === 'Purchase')).toBe(false);
   });
