@@ -1,3 +1,4 @@
+import { readyTemplate } from '../email/layout';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { Resend } from 'resend';
 import { acceptedEmailId } from '../email/acceptedEmailId';
@@ -12,9 +13,7 @@ export async function notifyReady(ref: DocumentReference) {
     const order = snap.data();
     if (!order || order.readyNotice !== 'pending' || workflow(order).stage !== 2) return;
     const pickup = workflow(order).pickup;
-    const title = pickup
-      ? 'Tu pedido está listo para recoger'
-      : 'Tu pedido está preparado para el envío';
+    const { title, subject, html } = readyTemplate(ref.id, pickup);
     let state = 'manual',
       description = 'Correo automático desactivado · avisar por WhatsApp';
     if (ref.parent?.id === 'workshopTrials') {
@@ -28,14 +27,6 @@ export async function notifyReady(ref: DocumentReference) {
       state = 'failed';
       description = 'No se confirmó el correo · revisar antes de reenviar';
       try {
-        const html =
-          '<html><body><h2>' +
-          title +
-          '</h2><p>' +
-          (pickup
-            ? 'Contacta con el taller para acordar la recogida.'
-            : 'Te avisaremos cuando salga del taller.') +
-          '</p></body></html>';
         const url =
           (!order.userId || order.userId === 'guest') &&
           guestLink(ref.id, import.meta.env.INTERNAL_API_SECRET, 'https://imprimearte.es');
@@ -46,7 +37,7 @@ export async function notifyReady(ref: DocumentReference) {
               import.meta.env.EMAIL_FROM ||
               'noreply@imprimearte.es',
             to: [order.shippingInfo.email],
-            subject: 'ImprimeArte · ' + title,
+            subject,
             html: url ? addGuestButton(html, url) : html,
           },
           { idempotencyKey: 'workshop-ready/' + ref.id }

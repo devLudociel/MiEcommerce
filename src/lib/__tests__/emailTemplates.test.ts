@@ -3,7 +3,11 @@ import {
   designReminderTemplate,
   orderConfirmationTemplate,
   bizumPaymentTemplate,
+  orderShippingTemplate,
+  orderStatusUpdateTemplate,
 } from '../emailTemplates';
+import { readyTemplate } from '../email/layout';
+import { addGuestButton } from '../orders/guestTracking';
 import type { OrderData } from '../../types/firebase';
 
 function buildOrder(overrides: Partial<OrderData> = {}): OrderData {
@@ -120,4 +124,32 @@ describe('datos reales del pedido', () => {
     expect(subject + html).not.toMatch(/confirmado/i);
     expect(html).not.toContain('undefined');
   });
+});
+
+it('distingue recogida y envío e integra un solo enlace privado en la plantilla', () => {
+  const pickup = readyTemplate('ABCDEFGH123456', true);
+  expect(pickup.html).toContain('Acordar la recogida');
+  const shipping = readyTemplate('ABCDEFGH123456', false);
+  expect(shipping.html).not.toContain('Acordar la recogida');
+  const order = buildOrder();
+  for (const mail of [
+    pickup,
+    shipping,
+    orderConfirmationTemplate(order),
+    orderStatusUpdateTemplate(order, 'processing'),
+    orderShippingTemplate(order, '123', 'Correos'),
+    bizumPaymentTemplate(order),
+  ]) {
+    const html = addGuestButton(mail.html, 'https://imprimearte.es/seguimiento#test');
+    expect(html).toContain('logoFac.png');
+    expect(html).toContain('#ABCDEFGH');
+    expect(html).not.toContain('/admin/');
+    expect(html.match(/seguimiento#test/g)).toHaveLength(1);
+    expect(html.indexOf('Ver el estado')).toBeGreaterThan(html.indexOf('<h1'));
+  }
+});
+it('escapa el localizador y descarta protocolos no seguros', () => {
+  const { html } = orderShippingTemplate(buildOrder(), '<script>', 'MRW', 'javascript:alert(1)');
+  expect(html).not.toMatch(/javascript:|<script>/);
+  expect(html).toContain('envio=%3Cscript%3E');
 });

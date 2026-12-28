@@ -1,3 +1,4 @@
+import { trackingSlot, button } from '../email/layout';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { currentStage, steps, type Piece } from '../production/stages';
 import { missingFile, workflow } from '../production/flow';
@@ -31,11 +32,11 @@ export function readTicket(value: unknown, secret: string, now = Date.now()) {
   return timingSafeEqual(Buffer.from(proof), Buffer.from(expected)) ? id : null;
 }
 export function addGuestButton(html: string, url: string) {
-  const button =
-    '<div style="text-align:center;padding:24px 12px;background:#fff"><a style="display:inline-block;background:#41153e;color:white;font:700 16px Arial;padding:16px 24px;border-radius:28px;text-decoration:none" href="' +
-    url +
-    '">Ver el estado de mi pedido</a><p style="font:14px Arial;color:#665569">Enlace privado válido durante 90 días. No lo compartas.</p></div>';
-  return html.replace(/<body\b[^>]*>/i, (tag) => tag + button);
+  const block =
+    button(url, 'Ver el estado de mi pedido') +
+    '<p style="text-align:center;margin:0;color:#665569;font:13px/1.5 Arial">Enlace privado válido durante 90 días. No lo compartas.</p>';
+  if (html.includes(trackingSlot)) return html.replace(trackingSlot, () => block);
+  return html.replace(/<\/body>/i, () => block + '</body>');
 }
 type Item = Piece & {
   quantity?: number;

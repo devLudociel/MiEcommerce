@@ -1,3 +1,4 @@
+import { layout } from '../../../lib/email/layout';
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
 import { getAdminDb } from '../../../lib/firebase-admin';
@@ -42,9 +43,7 @@ export const POST: APIRoute = async ({ request }) => {
       to: [email.data],
       subject: 'Seguimiento de tu pedido #' + id.slice(0, 8) + ' · ImprimeArte',
       html: addGuestButton(
-        '<html><body><p style="text-align:center">ImprimeArte · Pedido #' +
-          id.slice(0, 8) +
-          '</p></body></html>',
+        layout('Sigue tu pedido', 'Consulta el estado de cada pieza sin iniciar sesión.', id),
         url
       ),
     });
