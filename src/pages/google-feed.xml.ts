@@ -1,4 +1,4 @@
-import {workshopCategory,shopName} from '../lib/workshopCatalog';
+import {publishedSection,shopName} from '../lib/workshopCatalog';
 import {miniSlug,editions} from '../lib/miniyo';
 import type { APIRoute } from 'astro';
 import { getAdminDb } from '../lib/firebase-admin';
@@ -119,7 +119,7 @@ export const GET: APIRoute = async () => {
       .map((doc) => {
         const product = doc.data() as Product;
 
-        if(!workshopCategory(product.slug))return null;
+        if(!publishedSection(product))return null;
         if(product.slug===miniSlug){product.basePrice=editions[0].price;product.name='MINIYO Attitude 08 y Pop Clásico';}
 
         const image = getFirstImage(product);
@@ -164,7 +164,7 @@ ${items.join('\n')}
       status: 200,
       headers: {
         'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': 'public, max-age=300',
       },
     });
   } catch (error) {

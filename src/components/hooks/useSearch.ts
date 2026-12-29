@@ -1,5 +1,5 @@
 import { shopName } from '../../lib/workshopCatalog';
-import { workshopCategory, workshopText, treatsSlug } from '../../lib/workshopCatalog';
+import { publishedSection, workshopText, treatsSlug } from '../../lib/workshopCatalog';
 import { getFeaturedProduct, catalogueImage } from '../../lib/featuredProducts';
 import { matchesProductQuery } from '../../lib/productQuery';
 import { useEffect, useState } from 'react';
@@ -88,7 +88,7 @@ export const useSearch = (): UseSearchReturn => {
       const res: SearchResult[] = [];
       snap.forEach((doc) => {
         const data: any = doc.data();
-        const section = workshopCategory(data.slug);
+        const section = publishedSection(data);
         if (!section) return;
         const name: string =
           shopName(data.slug) ?? getFeaturedProduct(data.slug)?.name ?? data?.name ?? '';

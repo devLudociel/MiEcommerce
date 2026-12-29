@@ -1,4 +1,4 @@
-import {workshopCategory,shopName} from '../../lib/workshopCatalog';
+import {workshopCategory,shopName,assignedSection,publishedSection,catalogSections,catalogSlug,type CatalogFields} from '../../lib/workshopCatalog';
 import {getFeaturedProduct,displayPrice} from '../../lib/featuredProducts';
 import { useEffect, useState } from 'react';
 import { db, storage } from '../../lib/firebase';
@@ -49,7 +49,9 @@ import { loadAllConfigurators, type StoredConfigurator } from '../../lib/configu
 // TIPOS
 // ============================================================================
 
-interface Product {
+interface Product extends CatalogFields {
+  customizable?:boolean;
+  configurator?:unknown;
   id: string;
   name: string;
   description: string;
@@ -146,7 +148,6 @@ const subcategories: Subcategory[] = navbarCategoriesData.flatMap((cat) =>
 
 export default function AdminProductsPanelV2() {
   const [products, setProducts] = useState<Product[]>([]);
-  // ✅ USAMOS CATEGORÍAS HARDCODEADAS DEL NAVBAR - NO de Firebase
   const categories = navbarCategories;
   const [availableConfigurators, setAvailableConfigurators] = useState<StoredConfigurator[]>([]);
   const [loading, setLoading] = useState(true);
@@ -154,6 +155,8 @@ export default function AdminProductsPanelV2() {
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [formData, setFormData] = useState<Partial<Product>>({});
+  const sections=catalogSections(products,true);
+  const [saving,setSaving]=useState(false);
   const [scope,setScope]=useState('shop');
   const [productSearch, setProductSearch] = useState('');
   const [uploadingImages, setUploadingImages] = useState(false);
@@ -172,15 +175,10 @@ export default function AdminProductsPanelV2() {
   // Accessible confirmation dialog
   const { confirm, ConfirmDialog } = useConfirmDialog();
 
-  const selectedCategoryPreview = categories.find((c) => c.id === formData.categoryId);
-  const selectedSubcategoryPreview = subcategories.find((s) => s.id === formData.subcategoryId);
-  const previewCategorySlug =
-    selectedCategoryPreview?.slug || formData.category || 'otros';
-  const previewSubcategorySlug =
-    selectedSubcategoryPreview?.slug || formData.subcategory || 'subcategoria';
   const normalizedProductSearch = productSearch.trim().toLowerCase();
   const filteredProducts = products.filter((product) => {
-    const visible=!!workshopCategory(product.slug)&&product.active===true;
+    const visible=!!publishedSection(product);
+    if(scope==='draft'&&product.publication!=='draft')return false;
     if(scope==='shop'&&!visible||scope==='hidden'&&visible)return false
     if (!normalizedProductSearch) return true;
 
@@ -192,6 +190,7 @@ export default function AdminProductsPanelV2() {
       product.slug,
       product.description,
       product.category,
+      assignedSection(product)?.name,
       product.subcategory,
       categoryName,
       ...(product.tags || []),
@@ -226,7 +225,6 @@ export default function AdminProductsPanelV2() {
     return () => unsubProducts();
   }, []);
 
-  // ✅ YA NO NECESITAMOS loadCategories - usamos las hardcodeadas del navbar
 
   // ============================================================================
   // HANDLERS
@@ -245,8 +243,8 @@ export default function AdminProductsPanelV2() {
       tags: [],
       featured: false,
       slug: '',
-      active: true,
-      readyMade: false,
+      active: false, publication:'draft', shopSection:'', sectionName:'',
+      readyMade: true,
       variants: [],
       customizationExamples: [],
       onSale: false,
@@ -267,7 +265,9 @@ export default function AdminProductsPanelV2() {
 
   const handleEdit = (product: Product) => {
     setEditingProduct(product);
-    setFormData({ ...product });
+    const section=assignedSection(product);
+    setFormData({ ...product, readyMade:!product.configuratorId&&!product.configurator?true:!!product.readyMade, shopSection:section?.slug||'',sectionName:section?.name||'',
+      publication:publishedSection(product)?'published':product.publication==='draft'?'draft':'hidden' });
     setSlugError(null);
     setShowModal(true);
   };
@@ -288,6 +288,7 @@ export default function AdminProductsPanelV2() {
       // Eliminar imágenes de Storage
       for (const imageUrl of product.images || []) {
         try {
+          if(products.some(p=>p.id!==product.id && p.images?.includes(imageUrl))) continue;
           const imageRef = ref(storage, imageUrl);
           await deleteObject(imageRef);
         } catch (err) {
@@ -325,29 +326,13 @@ export default function AdminProductsPanelV2() {
       }
 
       // Create duplicated product data
+      const {id:sourceId,...source}=product;
       const duplicatedProduct: ProductInput = {
-        name: `${product.name} (Copia)`,
-        description: product.description,
-        categoryId: product.categoryId,
-        category: product.category,
-        subcategoryId: product.subcategoryId,
-        subcategory: product.subcategory,
-        basePrice: product.basePrice,
-        images: [...product.images], // Copy images array
-        tags: [...product.tags],
-        featured: false, // Don't copy featured status
-        slug: newSlug,
-        active: false, // Start as inactive
-        onSale: false, // Don't copy sale status
-        salePrice: undefined,
-        // Stock - reset to defaults
-        trackInventory: product.trackInventory,
-        stock: product.stock,
-        lowStockThreshold: product.lowStockThreshold,
-        allowBackorder: product.allowBackorder,
-        // SEO - copy but mark as needing update
-        metaTitle: product.metaTitle ? `${product.metaTitle} (Copia)` : '',
-        metaDescription: product.metaDescription || '',
+        ...source,
+        name: product.name+' (Copia)', slug:newSlug,
+        featured:false, active:false, publication:'draft',onSale:false,
+        shopSection:assignedSection(product)?.slug||'',sectionName:assignedSection(product)?.name||'',
+        stock:0, variants:(product.variants||[]).map(v=>({...v,sku:'',stock:0})),
         updatedAt: Timestamp.now(),
         createdAt: Timestamp.now(),
       };
@@ -459,32 +444,54 @@ export default function AdminProductsPanelV2() {
   };
 
   const handleSave = async () => {
-    if (!formData.name || !formData.slug || !formData.basePrice) {
+    if (!formData.name?.trim() || !formData.slug || (formData.publication==='published'&&!formData.basePrice)) {
       notify.error('Completa los campos obligatorios');
       return;
     }
 
+    if(saving||uploadingImages)return;
+    const publication=formData.publication||'draft';
+    const sectionName=formData.sectionName?.trim()||'';
+    const shopSection=formData.shopSection==='new'?catalogSlug(sectionName):formData.shopSection||'';
+    if(formData.shopSection==='new' && (!shopSection || shopSection==='new' || sections.some(s=>s.slug===shopSection))){
+      notify.error('Escribe una categoría nueva o elige una existente');return;
+    }
+    if(publication==='published' && (!shopSection || !sectionName || !(Number(formData.basePrice)>0) || !formData.images?.length)){
+      notify.error('Para publicar necesitas categoría, precio positivo y una foto');return;
+    }
+    if(publication==='published' && !formData.readyMade && !formData.configuratorId && !(formData.configurator && editingProduct?.configuratorId===formData.configuratorId)){
+      notify.error('Elige una plantilla de personalización o marca el producto como diseño listo');return;
+    }
+    if(publication==='published' && formData.onSale && !(Number(formData.salePrice)>0 && Number(formData.salePrice)<Number(formData.basePrice))){
+      notify.error('Revisa el precio de oferta');return;
+    }
+    if(publication==='published' && formData.readyMade && formData.variants?.some(v=>!v.name?.trim()||!(v.price>0)||!Number.isInteger(v.stock)||v.stock<0)){
+      notify.error('Revisa el nombre, precio y stock de cada variante');return;
+    }
+    if(formData.trackInventory && (!Number.isInteger(formData.stock)||Number(formData.stock)<0)){notify.error('Revisa las existencias');return;}
+    setSaving(true);
     // Validar slug único antes de guardar
     const isSlugValid = await validateSlug(formData.slug);
     if (!isSlugValid) {
-      notify.error('Corrige el slug antes de continuar');
+      setSaving(false); notify.error('Corrige el slug antes de continuar');
       return;
     }
 
     try {
-      // Obtener el slug de la categoría seleccionada
-      const selectedCategory = categories.find((cat) => cat.id === formData.categoryId);
-      const categorySlug = selectedCategory?.slug || 'otros';
 
-      // Obtener el slug de la subcategoría seleccionada
       const selectedSubcategory = subcategories.find((sub) => sub.id === formData.subcategoryId);
       const subcategorySlug = selectedSubcategory?.slug || '';
 
-      const data: Omit<ProductInput,'metaTitle'|'metaDescription'|'stock'|'trackInventory'|'lowStockThreshold'|'allowBackorder'> = {
+      const data: ProductInput = {
+        publication,shopSection,sectionName,
+        productionRoute:formData.productionRoute||'',
+        metaTitle:formData.metaTitle||'',metaDescription:formData.metaDescription||'',
+        trackInventory:!!formData.trackInventory,stock:Number(formData.stock)||0,
+        lowStockThreshold:formData.lowStockThreshold??5,allowBackorder:!!formData.allowBackorder,
         name: formData.name,
         description: formData.description || '',
-        categoryId: formData.categoryId || categories[0]?.id || 'otros',
-        category: categorySlug, // ✅ Slug de categoría (textiles, sublimados, etc.) - PRINCIPAL para búsquedas
+        categoryId: editingProduct?.categoryId || shopSection,
+        category: editingProduct?.category || shopSection, // ✅ Slug de categoría (textiles, sublimados, etc.) - PRINCIPAL para búsquedas
         subcategoryId: formData.subcategoryId || '',
         subcategory: subcategorySlug, // ✅ Slug de subcategoría (ropa-personalizada, llaveros, etc.) - OPCIONAL
         basePrice: Number(formData.basePrice) || 0,
@@ -492,7 +499,7 @@ export default function AdminProductsPanelV2() {
         tags: formData.tags || [],
         featured: !!formData.featured,
         slug: formData.slug,
-        active: formData.active !== false,
+        active: publication==='published',
         onSale: !!formData.onSale,
         readyMade: !!formData.readyMade,
         updatedAt: Timestamp.now(),
@@ -502,10 +509,10 @@ export default function AdminProductsPanelV2() {
         }),
         ...(formData.onSale && formData.salePrice && { salePrice: Number(formData.salePrice) }),
         ...(formData.readyMade && { variants: formData.variants || [] }),
-        ...(formData.configuratorId ? {
-          configuratorId: formData.configuratorId,
-          configuratorName: formData.configuratorName || '',
-        } : {}),
+        ...(editingProduct && 'configurator' in editingProduct && editingProduct.configuratorId!==formData.configuratorId && {configurator:null}),
+        customizable:!formData.readyMade,
+        configuratorId: formData.readyMade?'':formData.configuratorId||'',
+        configuratorName: formData.readyMade?'':formData.configuratorName||'',
         occasions: formData.occasions || [],
       };
       if (!formData.readyMade && editingProduct?.variants?.length) {
@@ -524,12 +531,13 @@ export default function AdminProductsPanelV2() {
         });
         notify.success('Producto creado');
       }
+      setScope(data.active?'shop':publication==='draft'?'draft':'hidden'); setProductSearch('');
 
       setShowModal(false);
     } catch (error) {
       logger.error('[AdminProducts] Error saving product', error);
       notify.error('Error al guardar producto');
-    }
+    }finally{setSaving(false)}
   };
 
   const generateSlug = (name: string) => {
@@ -545,7 +553,7 @@ export default function AdminProductsPanelV2() {
     setFormData((prev) => ({
       ...prev,
       name,
-      slug: prev.slug || generateSlug(name),
+      slug: !editingProduct && (!prev.slug || prev.slug===generateSlug(prev.name||'')) ? generateSlug(name) : prev.slug,
     }));
   };
 
@@ -804,7 +812,7 @@ export default function AdminProductsPanelV2() {
               : `${products.length} producto(s)`}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Import/Export buttons */}
           <div className="flex items-center gap-2 border-r border-gray-200 pr-3">
             <button
@@ -836,8 +844,8 @@ export default function AdminProductsPanelV2() {
       </div>
 
       {/* Tabla de productos */}
-      <div className="flex flex-wrap gap-2 mb-4">{[['shop','En la tienda'],['hidden','Fuera de la tienda'],['all','Todos']].map(([key='',label])=><button key={key} aria-pressed={scope===key} className={scope===key?'py-2 px-4 rounded-full bg-purple-900 text-white':'py-2 px-4 rounded-full border bg-white'} onClick={()=>setScope(key)}>{label}</button>)}</div>
- <p className="mb-4 text-sm">La tienda muestra los productos activos de las seis categorías seleccionadas. La exportación incluye todo el catálogo.</p>
+      <div className="flex flex-wrap gap-2 mb-4">{[['shop','En la tienda'],['draft','Borradores'],['hidden','Fuera de la tienda'],['all','Todos']].map(([key='',label])=><button key={key} aria-pressed={scope===key} className={scope===key?'py-2 px-4 rounded-full bg-purple-900 text-white':'py-2 px-4 rounded-full border bg-white'} onClick={()=>setScope(key)}>{label}</button>)}</div>
+ <p className="mb-4 text-sm">Publica desde la ficha de cada producto. Los borradores y los productos ocultos quedan fuera de la tienda y de los feeds de Meta y Google.</p>
  <div className="bg-white rounded-xl shadow-lg overflow-x-auto">
         <div className="px-6 py-4 border-b border-gray-200 bg-gray-50/70">
           <div className="relative max-w-md">
@@ -911,11 +919,11 @@ export default function AdminProductsPanelV2() {
                     </div>
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-600">
-                    {category?.name || 'Sin categoría'}
+                    {assignedSection(product)?.name || category?.name || 'Sin categoría'}
                   </td>
                   <td className="px-6 py-4">
                     <div className="font-semibold text-gray-800">
-                      {getFeaturedProduct(product.slug)?.variablePrice?'Según opciones':getFeaturedProduct(product.slug)?.price?'Desde '+displayPrice(getFeaturedProduct(product.slug)!.price!):displayPrice(product.basePrice)}
+                      {getFeaturedProduct(product.slug)?.variablePrice?'Según opciones':getFeaturedProduct(product.slug)?.price?'Desde '+displayPrice(getFeaturedProduct(product.slug)!.price!):displayPrice(Number(product.basePrice)||0)}
                     </div>
                     {product.onSale && product.salePrice && (
                       <div className="text-sm text-green-600">
@@ -936,12 +944,12 @@ export default function AdminProductsPanelV2() {
                     <div className="flex flex-col gap-1">
                       <span
                         className={`px-2 py-1 rounded-lg text-xs font-medium w-fit ${
-                          product.active
+                          publishedSection(product)
                             ? 'bg-green-100 text-green-700'
                             : 'bg-gray-100 text-gray-600'
                         }`}
                       >
-                        {product.active ? workshopCategory(product.slug)?'En tienda':'Fuera de catálogo' : 'Inactivo'}
+                        {publishedSection(product)?'En tienda':product.publication==='draft'?'Borrador':'Oculto'}
                       </span>
                       {product.featured && (
                         <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-lg text-xs font-medium w-fit">
@@ -958,15 +966,15 @@ export default function AdminProductsPanelV2() {
                         <span
                           className={`px-2 py-1 rounded-lg text-xs font-medium w-fit ${
                             product.stock === 0
-                              ? 'bg-red-100 text-red-700'
-                              : product.stock <= (product.lowStockThreshold || 5)
+                              ? (product.allowBackorder?'bg-blue-100 text-blue-700':'bg-red-100 text-red-700')
+                              : product.stock <= (product.lowStockThreshold ?? 5)
                                 ? 'bg-amber-100 text-amber-700'
                                 : 'bg-blue-100 text-blue-700'
                           }`}
                         >
                           {product.stock === 0
-                            ? '❌ Sin stock'
-                            : product.stock <= (product.lowStockThreshold || 5)
+                            ? (product.allowBackorder?'Bajo encargo':'Agotado')
+                            : product.stock <= (product.lowStockThreshold ?? 5)
                               ? `⚠️ ${product.stock} uds`
                               : `📦 ${product.stock} uds`}
                         </span>
@@ -1066,7 +1074,7 @@ export default function AdminProductsPanelV2() {
                     <div className="relative">
                       <input
                         type="text"
-                        value={formData.slug || ''}
+                        readOnly={!!workshopCategory(editingProduct?.slug)} value={formData.slug || ''}
                         onChange={(e) => {
                           const newSlug = e.target.value;
                           setFormData({ ...formData, slug: newSlug });
@@ -1109,91 +1117,34 @@ export default function AdminProductsPanelV2() {
                     </p>
                   </div>
 
-                  {/* Categoría */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Categoría <span className="text-red-500">*</span>
+                  <fieldset className="md:col-span-2 grid gap-3 sm:grid-cols-2 rounded-xl border border-purple-200 bg-purple-50 p-4">
+                    <legend className="px-2 font-semibold text-purple-950">Publicación y taller</legend>
+                    <label>Visibilidad
+                      <select className="mt-1 w-full rounded-lg border p-3" value={formData.publication}
+                        onChange={e=>setFormData({...formData,publication:e.target.value as Product['publication']})}>
+                        <option value="draft">Borrador</option><option value="published">Publicado en tienda</option><option value="hidden">Oculto</option>
+                      </select>
                     </label>
-                    <select
-                      value={formData.categoryId || ''}
-                      onChange={(e) => {
-                        const selectedCat = categories.find((c) => c.id === e.target.value);
-                        setFormData({
-                          ...formData,
-                          categoryId: e.target.value,
-                          category: selectedCat?.slug || 'otros',
-                          subcategoryId: '', // Reset subcategory cuando cambia category
-                          subcategory: '',
-                        });
-                      }}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                    >
-                      <option value="">Seleccionar...</option>
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {formData.readyMade ? (
-                        <>
-                          📂 Categoría principal (solo para organización) - Aparecerá en{' '}
-                          <code className="text-amber-600">/listos-para-comprar</code>
-                        </>
-                      ) : (
-                        <>
-                          📂 Categoría principal (textiles, sublimados, resina, etc.) - Aparecerá en{' '}
-                          <code className="text-cyan-600">/categoria/{previewCategorySlug}</code>
-                        </>
-                      )}
-                    </p>
-                  </div>
-
-                  {/* Subcategoría */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Subcategoría (Opcional)
+                    <label>Categoría en la tienda
+                      <select className="mt-1 w-full rounded-lg border p-3" value={formData.shopSection}
+                        onChange={e=>setFormData({...formData,shopSection:e.target.value,sectionName:sections.find(s=>s.slug===e.target.value)?.name||''})}>
+                        <option value="">Elige una categoría</option>
+                        {sections.map(s=><option key={s.slug} value={s.slug}>{s.name}</option>)}
+                        <option value="new">+ Crear categoría</option>
+                      </select>
                     </label>
-                    <select
-                      value={formData.subcategoryId || ''}
-                      onChange={(e) => {
-                        const selectedSubcat = subcategories.find((s) => s.id === e.target.value);
-                        setFormData({
-                          ...formData,
-                          subcategoryId: e.target.value,
-                          subcategory: selectedSubcat?.slug || '',
-                        });
-                      }}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                      disabled={!formData.categoryId}
-                    >
-                      <option value="">Sin subcategoría</option>
-                      {subcategories
-                        .filter((sub) => sub.categoryId === formData.categoryId)
-                        .map((sub) => (
-                          <option key={sub.id} value={sub.id}>
-                            {sub.name}
-                          </option>
-                        ))}
-                    </select>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {formData.readyMade ? (
-                        <>
-                          📁 Subcategoría específica (opcional) - Se mostrará en{' '}
-                          <code className="text-amber-600">/listos-para-comprar</code>
-                        </>
-                      ) : (
-                        <>
-                          📁 Subcategoría específica - Aparecerá en{' '}
-                          <code className="text-cyan-600">
-                            /categoria/{previewCategorySlug}/{previewSubcategorySlug}
-                          </code>
-                        </>
-                      )}
-                    </p>
-                  </div>
-
+                    {formData.shopSection==='new' && <label>Nombre de la nueva categoría
+                      <input className="mt-1 w-full rounded-lg border p-3" maxLength={50} placeholder="Ej. Llaveros" value={formData.sectionName} onChange={e=>setFormData({...formData,sectionName:e.target.value})}/>
+                    </label>}
+                    <label>Proceso de producción
+                      <select className="mt-1 w-full rounded-lg border p-3" value={formData.productionRoute||''} onChange={e=>setFormData({...formData,productionRoute:e.target.value})}>
+                        <option value="">Según categoría</option><option value="otros">Fabricación general</option>
+                        <option value="figuras">Resina y pintura</option><option value="textiles">DTF y planchado</option>
+                        <option value="gorras">Vinilo para gorras</option><option value="tazas">Sublimación de taza</option>
+                      </select>
+                    </label>
+                    <p className="text-sm self-center">La categoría se guarda con el producto. Para publicar añade una foto y un precio.</p>
+                  </fieldset>
                   {/* Descripción */}
                   <div className="md:col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -1285,36 +1236,16 @@ export default function AdminProductsPanelV2() {
                       Publicar como diseño listo (sin personalización)
                     </label>
                     <p className="text-xs text-gray-500">
-                      Aparecerá solo en la sección “Listos para comprar”
+                      Desactiva esta opción para elegir una plantilla con fotos, texto u otras opciones.
                     </p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={formData.readyMade || false}
+                      aria-label="Diseño listo" disabled={!!getFeaturedProduct(editingProduct?.slug)} checked={formData.readyMade || false}
                       onChange={(e) => {
                         const checked = e.target.checked;
-                        setFormData((prev) => {
-                          const variants = prev.variants || [];
-                          return {
-                            ...prev,
-                            readyMade: checked,
-                            variants:
-                              checked && variants.length === 0
-                                ? [
-                                    {
-                                      id: 1,
-                                      name: '',
-                                      price: Number(prev.basePrice) || 0,
-                                      color: '#000000',
-                                      colorName: '',
-                                      stock: 0,
-                                      sku: '',
-                                    },
-                                  ]
-                                : variants,
-                          };
-                        });
+                        setFormData(prev=>({...prev,readyMade:checked}));
                       }}
                       className="sr-only peer"
                     />
@@ -1490,7 +1421,7 @@ export default function AdminProductsPanelV2() {
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={formData.trackInventory || false}
+                      aria-label="Controlar existencias" checked={formData.trackInventory || false}
                       onChange={(e) =>
                         setFormData({ ...formData, trackInventory: e.target.checked })
                       }
@@ -1565,7 +1496,7 @@ export default function AdminProductsPanelV2() {
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={formData.allowBackorder || false}
+                          aria-label="Permitir bajo encargo" checked={formData.allowBackorder || false}
                           onChange={(e) =>
                             setFormData({ ...formData, allowBackorder: e.target.checked })
                           }
@@ -1579,14 +1510,14 @@ export default function AdminProductsPanelV2() {
                     <div
                       className={`text-center py-2 rounded-lg text-sm font-medium ${
                         (formData.stock ?? 0) === 0
-                          ? 'bg-red-100 text-red-700'
+                          ? (formData.allowBackorder?'bg-blue-100 text-blue-700':'bg-red-100 text-red-700')
                           : (formData.stock ?? 0) <= (formData.lowStockThreshold ?? 5)
                             ? 'bg-amber-100 text-amber-700'
                             : 'bg-green-100 text-green-700'
                       }`}
                     >
                       {(formData.stock ?? 0) === 0
-                        ? `❌ Sin stock${formData.allowBackorder ? ' (bajo pedido activo)' : ''}`
+                        ? (formData.allowBackorder?'Bajo encargo · Se puede comprar sin existencias':'Agotado · Compra desactivada')
                         : (formData.stock ?? 0) <= (formData.lowStockThreshold ?? 5)
                           ? `⚠️ Stock bajo: ${formData.stock} unidades`
                           : `✅ Stock disponible: ${formData.stock} unidades`}
@@ -1810,10 +1741,10 @@ export default function AdminProductsPanelV2() {
                 </h4>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Plantilla de configurador
+                    Plantilla de configurador {formData.readyMade && '· Desmarca «diseño listo» para personalizar'}
                   </label>
                   <select
-                    value={formData.configuratorId || ''}
+                    disabled={formData.readyMade} value={formData.configuratorId || ''}
                     onChange={(e) => {
                       const selected = availableConfigurators.find((c) => c.id === e.target.value);
                       setFormData({
@@ -1943,17 +1874,9 @@ export default function AdminProductsPanelV2() {
                       <li>
                         • <strong>Por categoría:</strong>{' '}
                         <code className="text-cyan-600">
-                          /categoria/{formData.category || 'categoria'}
+                          /categoria/{formData.shopSection==='new'?catalogSlug(formData.sectionName||''):formData.shopSection||'categoria'}
                         </code>
                       </li>
-                      {formData.subcategory && (
-                        <li>
-                          • <strong>Por subcategoría:</strong>{' '}
-                          <code className="text-cyan-600">
-                            /categoria/{formData.category}/{formData.subcategory}
-                          </code>
-                        </li>
-                      )}
                       {formData.tags && formData.tags.length > 0 && (
                         <li>
                           • <strong>Por tags:</strong>{' '}
@@ -2046,15 +1969,7 @@ export default function AdminProductsPanelV2() {
                 </h4>
 
                 <div className="flex gap-4">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.active !== false}
-                      onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                      className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
-                    />
-                    <span className="text-sm">Producto activo</span>
-                  </label>
+
 
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -2078,11 +1993,11 @@ export default function AdminProductsPanelV2() {
                 Cancelar
               </button>
               <button
-                onClick={handleSave}
+                disabled={saving||uploadingImages} onClick={handleSave}
                 className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-purple-500 to-cyan-500 text-white rounded-lg hover:shadow-lg transition-all font-semibold"
               >
                 <Save className="w-5 h-5" />
-                {editingProduct ? 'Actualizar' : 'Crear'}
+                {saving?'Guardando…':formData.publication==='draft'?'Guardar borrador':formData.publication==='hidden'?'Guardar oculto':publishedSection(editingProduct)?'Actualizar':'Publicar'}
               </button>
             </div>
           </div>

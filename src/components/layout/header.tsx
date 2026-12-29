@@ -18,7 +18,7 @@ import { useAuth } from '../hooks/useAuth';
 import { featuredProducts, askWorkshop } from '../../lib/featuredProducts';
 import Bag from '../cart/Bag';
 import SearchDropdown from '../navigation/SearchDropdown';
-import { workshopCategories as categories } from '../../lib/workshopCatalog';
+import {usePublicCatalog} from '../hooks/usePublicCatalog';
 
 const wa = askWorkshop(
   'Hola, ImprimeArte. Tengo una idea para personalizar un producto. ¿Me ayudan?'
@@ -30,13 +30,14 @@ const pages = {
   cart: 'Tu carrito',
 };
 type Panel = keyof typeof pages;
-const featuredLinks = featuredProducts.map((p) => (
+export default function Header() {
+  const {sections:categories,products}=usePublicCatalog();
+const featuredLinks = featuredProducts.filter(p=>products.some(item=>item.slug===p.slug)).map((p) => (
   <a key={p.slug} href={'/producto/' + p.slug}>
     {p.shortName}
   </a>
 ));
 
-export default function Header() {
   const { isAuthenticated, isAdminClaim, logout } = useAuth();
   const cart = useStore(cartStore);
   const [mounted, setMounted] = useState(false);

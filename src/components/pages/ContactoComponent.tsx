@@ -6,9 +6,10 @@ import {
   getContactInfoWithDefaults,
   getWhatsAppUrl,
 } from '../../lib/contactInfo';
-import { workshopCategories } from '../../lib/workshopCatalog';
+import {usePublicCatalog} from '../hooks/usePublicCatalog';
 
 export default function ContactoComponent() {
+  const {sections:workshopCategories}=usePublicCatalog();
   const [contact, setContact] = useState(DEFAULT_CONTACT_INFO);
   const [topic, setTopic] = useState('Presupuesto');
   const [note, setNote] = useState('');

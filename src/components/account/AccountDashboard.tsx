@@ -1,8 +1,9 @@
 import { useAuth } from '../hooks/useAuth';
 import { useWishlist } from '../../store/wishlistStore';
-import { workshopCategory } from '../../lib/workshopCatalog';
+import {usePublicCatalog} from '../hooks/usePublicCatalog';
 import OrdersPanel from './OrdersPanel';
 export default function AccountDashboard() {
+  const {products}=usePublicCatalog();const workshopCategory=(slug?:string)=>products.some(p=>p.slug===slug);
   const { user } = useAuth();
   const wishlist = useWishlist();
   const first = user?.displayName?.trim().split(' ')[0];

@@ -2,6 +2,7 @@ import { miniSlug, miniExtras, editions } from '../miniyo';
 import { styles } from '../miniPack';
 import { workshopCategory } from '../workshopCatalog';
 export type Item = {
+  productionRoute?:string;
   productSlug?: string;
   productId?: string;
   quantity?: number;
@@ -13,7 +14,7 @@ export function profile(items: Item[]) {
     count = 0;
   for (const item of items) {
     const slug = item.productSlug || item.productId || '';
-    if (!workshopCategory(slug) || !Number.isInteger(item.quantity) || !(item.quantity! > 0))
+    if ((!workshopCategory(slug)&&!item.productionRoute) || !Number.isInteger(item.quantity) || !(item.quantity! > 0))
       return null;
     let code = slug,
       title = slug.replaceAll('-', ' ');

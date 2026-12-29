@@ -3,13 +3,14 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth, type OrderData } from '../../lib/firebase';
 import { safeImageSrc } from '../../lib/placeholders';
 import { displayPrice } from '../../lib/featuredProducts';
-import { workshopCategory } from '../../lib/workshopCatalog';
+import {usePublicCatalog} from '../hooks/usePublicCatalog';
 import { localDate } from '../../lib/orderProgress';
 import { logger } from '../../lib/logger';
 import ShipmentTracking from './ShipmentTracking';
 import CustomizationDetails from '../cart/CustomizationDetails';
 
 export default function OrderDetail({ orderId }: { orderId?: string }) {
+  const {products}=usePublicCatalog();const workshopCategory=(slug?:string)=>products.some(p=>p.slug===slug);
   const [order, setOrder] = useState<(OrderData & { bundleDiscount?: number }) | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {

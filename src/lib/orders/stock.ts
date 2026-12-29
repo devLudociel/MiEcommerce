@@ -213,7 +213,7 @@ export async function reserveStockForOrderTx(params: {
       variants,
     } = resolveStockState(data, entry);
 
-    if (!trackInventory && !hasStockValue) {
+    if (!trackInventory && (!hasStockValue || data.publication==='published')) {
       continue;
     }
 
@@ -336,7 +336,7 @@ export async function validateStockAvailability(params: {
     const { available, hasStockValue, resolvedVariantName } = resolveStockState(data, entry);
 
     const trackInventory = Boolean(data.trackInventory);
-    if (!trackInventory && !hasStockValue) {
+    if (!trackInventory && (!hasStockValue || data.publication==='published')) {
       continue;
     }
 
@@ -447,7 +447,7 @@ export async function reserveStockForOrder(params: {
         } = resolveStockState(data, entry);
 
         const trackInventory = Boolean(data.trackInventory);
-        if (!trackInventory && !hasStockValue) {
+        if (!trackInventory && (!hasStockValue || data.publication==='published')) {
           continue;
         }
 
@@ -628,7 +628,7 @@ export async function releaseStockReservedItemsTx(params: {
 
     const trackInventory = Boolean(data.trackInventory);
     const { hasStockValue, variantIndex, variants } = resolveStockState(data, entry);
-    if (!trackInventory && !hasStockValue) {
+    if (!trackInventory && (!hasStockValue || data.publication==='published')) {
       continue;
     }
 

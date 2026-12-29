@@ -1,9 +1,10 @@
-import {record} from '../../../lib/production/history';
+import { record } from '../../../lib/production/history';
 import type { APIRoute } from 'astro';
 import { createHash } from 'node:crypto';
 import { getAdminDb } from '../../../lib/firebase-admin';
 import { verifyAdminAuth } from '../../../lib/auth-helpers';
 import { validateCSRF } from '../../../lib/csrf';
+import { publicCatalog } from '../../../lib/workshopCatalog';
 import { makeOrder, orderSchema, photoName, photoPath } from '../../../lib/orders/whatsapp';
 import { z } from 'zod';
 const attach = z
@@ -47,7 +48,11 @@ export const POST: APIRoute = async ({ request }) => {
           ...piece,
           customization: { ...piece.customization, designMode: 'ready', uploadedImagePath: path },
         };
-        tx.update(ref, { ...record(order,"Foto recibida","Nº "+(index+1)),items, updatedAt: new Date() });
+        tx.update(ref, {
+          ...record(order, 'Foto recibida', 'Nº ' + (index + 1)),
+          items,
+          updatedAt: new Date(),
+        });
         return reply(200, { id });
       });
     }
@@ -59,7 +64,11 @@ export const POST: APIRoute = async ({ request }) => {
     const id = digest(uid + ':whatsapp:' + draft.key).slice(0, 24);
     const ref = db.collection('orders').doc(id);
     const fingerprint = digest(JSON.stringify(draft));
-    const order = makeOrder(draft, uid);
+    const snap = await db.collection('products').where('active', '==', true).get();
+    const { products } = publicCatalog(snap.docs.map((doc) => doc.data()));
+    if (!draft.groups.every((g) => products.some((p) => p.slug === g.slug)))
+      return reply(400, { error: 'Elige productos publicados en tienda.' });
+    const order = makeOrder(draft, uid, new Date(), products);
     return await db.runTransaction(async (tx) => {
       const previous = await tx.get(ref);
       if (previous.exists)

@@ -18,6 +18,12 @@ vi.mock('../../lib/firebase', () => ({
   getUserOrdersPaginated: vi.fn(),
   getCarrierInfo: () => ({ name: 'Correos', url: 'https://www.correos.es/' }),
 }));
+vi.mock('../hooks/usePublicCatalog', () => ({
+  usePublicCatalog: () => ({
+    sections: [],
+    products: [{ slug: 'figuras-personalizadas-3d', name: 'Figura de resina' }],
+  }),
+}));
 const sample = {
   id: 'MUESTRA1',
   total: 70,
@@ -81,6 +87,10 @@ describe('Pedidos de clientes', () => {
           ok: true,
           json: async () => ({
             ...sample,
+            items: [
+              { ...sample.items[0], productSlug: 'figuras-personalizadas-3d' },
+              { ...sample.items[0], name: 'Modelo anterior', productSlug: 'modelo-retirado' },
+            ],
             trackingHistory: events,
             trackingNumber: 'ABC123',
             carrier: 'correos',
@@ -89,6 +99,10 @@ describe('Pedidos de clientes', () => {
     );
     render(<OrderDetail orderId="MUESTRA1" />);
     expect(await screen.findByText('Figura de resina')).toBeTruthy();
+    expect(screen.getByText('Modelo anterior')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Volver a pedir/ }).getAttribute('href')).toBe(
+      '/producto/figuras-personalizadas-3d'
+    );
     expect(screen.getByText('ABC123')).toBeTruthy();
     expect(screen.getByText(/Ver en Correos/)).toBeTruthy();
   });

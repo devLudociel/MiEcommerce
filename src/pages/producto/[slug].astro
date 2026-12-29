@@ -1,6 +1,6 @@
 ---
 import Treats from '../../components/sections/Treats';
-import {workshopCategory,treatsSlug,treatsDescription,workshopText} from '../../lib/workshopCatalog';
+import {publishedSection,treatsSlug,treatsDescription,workshopText} from '../../lib/workshopCatalog';
 import {getFeaturedProduct, productCover, galleryImages} from '../../lib/featuredProducts';
 import Layout from '../../layouts/BaseLayout.astro';
 import ProductDetailWithProvider from '../../components/sections/ProductDetailWithProvider';
@@ -10,12 +10,12 @@ export const prerender = false;
 
 Astro.response.headers.set(
   'Cache-Control',
-  'public, max-age=0, s-maxage=600, stale-while-revalidate=86400'
+  'private, no-store'
 );
 
 const { slug } = Astro.params;
 
-if (!workshopCategory(slug)) return Astro.redirect('/productos',302);
+
 if (!slug) {
   return Astro.redirect('/404');
 }
@@ -55,6 +55,7 @@ try {
   product = null;
 }
 
+if ((product || !import.meta.env.DEV) && !publishedSection(product)) return Astro.redirect('/productos',302);
 const feature = getFeaturedProduct(slug);
 const productName = feature?.name ?? product?.name ?? 'Producto';
 const title = product?.metaTitle?.trim()

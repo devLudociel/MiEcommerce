@@ -1,4 +1,5 @@
-import {workshopCategories} from '../lib/workshopCatalog';
+import {getAdminDb} from '../lib/firebase-admin';
+import {publicCatalog} from '../lib/workshopCatalog';
 import type { APIRoute } from 'astro';
 import { getBlogPosts } from '../lib/pages';
 
@@ -7,7 +8,6 @@ const SITE = 'https://imprimearte.es';
 const staticRoutes: { url: string; priority: string; changefreq: string }[] = [
   { url: '/', priority: '1.0', changefreq: 'weekly' },
   { url: '/productos', priority: '0.9', changefreq: 'daily' },
-  ...workshopCategories.map(c=>({url:'/categoria/'+c.slug,priority:'0.8',changefreq:'weekly'})),
   { url: '/blog', priority: '0.8', changefreq: 'weekly' },
   { url: '/sobre-nosotros', priority: '0.7', changefreq: 'monthly' },
   { url: '/como-funciona', priority: '0.7', changefreq: 'monthly' },
@@ -29,7 +29,15 @@ const escapeXml = (value: string) =>
 export const GET: APIRoute = async () => {
   const today = new Date().toISOString().split('T')[0];
 
-  const staticUrls = staticRoutes.map(
+  const routes=[...staticRoutes];
+  try{
+    const snapshot=await getAdminDb().collection('products').where('active','==',true).get();
+    const catalog=publicCatalog(snapshot.docs.map(d=>d.data()));
+    for(const [path,rows] of [['categoria',catalog.sections],['producto',catalog.products]] as const){
+      for(const row of rows)routes.push({url:'/'+path+'/'+encodeURIComponent(row.slug),priority:'0.8',changefreq:'weekly'});
+    }
+  }catch{console.error('[sitemap] Catálogo no disponible')}
+  const staticUrls = routes.map(
     ({ url, priority, changefreq }) =>
       `<url><loc>${SITE}${url}</loc><lastmod>${today}</lastmod><changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`
   );
@@ -58,7 +66,7 @@ export const GET: APIRoute = async () => {
   return new Response(body, {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': 'public, max-age=300',
     },
   });
 };

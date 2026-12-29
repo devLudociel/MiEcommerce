@@ -3,11 +3,12 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import { useWishlist } from '../../store/wishlistStore';
 import { displayPrice, getFeaturedProduct } from '../../lib/featuredProducts';
-import { workshopCategory } from '../../lib/workshopCatalog';
+import {usePublicCatalog} from '../hooks/usePublicCatalog';
 import { safeImageSrc } from '../../lib/placeholders';
 import { ensureUserDoc, saveWishlist } from '../../lib/userProfile';
 
 export default function WishlistPanel() {
+  const {products}=usePublicCatalog();const workshopCategory=(slug?:string)=>products.some(p=>p.slug===slug);
   const wishlist = useWishlist();
   const visible=wishlist.items.filter(p=>workshopCategory(p.slug));
   const [uid, setUid] = useState<string | null>(null);

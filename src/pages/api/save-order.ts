@@ -283,6 +283,7 @@ export const POST: APIRoute = async ({ request }) => {
         quantity: item.quantity,
         price: item.price,
       };
+      if(item.productionRoute)docItem.productionRoute=item.productionRoute;
       if (item.productSlug) docItem.productSlug = item.productSlug;
       if (item.image) docItem.image = item.image;
       if (typeof item.variantId === 'number') docItem.variantId = item.variantId;

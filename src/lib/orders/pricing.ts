@@ -1,5 +1,7 @@
-import {workshopCategory} from '../workshopCatalog';
-import {acceptsShippingCoupon,deliveryRate,shippingCharge} from '../deliveryRates';
+import { getUnitPrice, resolveConditionalAttributes } from '../configurator/engine';
+import { calculatePricing } from '../configurator/catalogPricing';
+import { publishedSection, routeForProduct } from '../workshopCatalog';
+import { acceptsShippingCoupon, deliveryRate, shippingCharge } from '../deliveryRates';
 import { workshopConfig } from '../configurator/workshop';
 import { priceWorkshopItems } from './workshopPricing';
 import type { BundleDiscount, AppliedBundleDiscount } from '../../types/firebase';
@@ -18,6 +20,7 @@ export interface OrderItemInput {
 }
 
 export interface PricedOrderItem extends OrderItemInput {
+  productionRoute?: string;
   name: string;
   price: number;
   lineTotal: number;
@@ -785,7 +788,7 @@ export async function calculateOrderPricing(input: OrderPricingInput): Promise<O
       throw new Error(`Product not found: ${id}`);
     }
     const data = (snap.data() || {}) as Record<string, unknown>;
-    if (data.active === false || (typeof data.slug==="string" && !workshopCategory(data.slug))) {
+    if (data.active === false || (typeof data.slug === 'string' && !publishedSection(data))) {
       throw new Error(`Product inactive: ${id}`);
     }
     productMap.set(id, data);
@@ -810,11 +813,17 @@ export async function calculateOrderPricing(input: OrderPricingInput): Promise<O
 
   // Las dos fichas destacadas usan los atributos del configurador v2.
   // Se releen las tarifas del taller sin confiar en el precio del navegador.
+  const templates = new Map<string, ReturnType<typeof workshopConfig>>();
   const configs = new Map<string, ReturnType<typeof workshopConfig>>();
   await Promise.all(
     productIds.map(async (id) => {
       const data = productMap.get(id)!;
+      const managed =
+        data.publication === 'published' &&
+        !data.readyMade &&
+        (data.configuratorId || data.configurator);
       if (
+        !managed &&
         data.slug !== 'figuras-personalizadas-3d' &&
         data.slug !== 'camiseta-personalizada-100-algodon-disena-la-tuya'
       )
@@ -828,23 +837,91 @@ export async function calculateOrderPricing(input: OrderPricingInput): Promise<O
             .get()
         ).data()?.configurator;
       if (!raw) throw Error('Configuración del producto no disponible');
-      configs.set(id, workshopConfig(data.slug,raw));
+      const standard =
+        data.slug === 'figuras-personalizadas-3d' ||
+        data.slug === 'camiseta-personalizada-100-algodon-disena-la-tuya';
+      (standard ? configs : templates).set(id, workshopConfig(data.slug, raw));
     })
   );
   const workshop = priceWorkshopItems(items, configs);
   const pricedItems: PricedOrderItem[] = items.map((item, index) => {
     const productId = normalizeString(item.productId);
     const data = productMap.get(productId) || {};
+    const metadata =
+      data.publication === 'published'
+        ? { productionRoute: routeForProduct(data), productSlug: String(data.slug) }
+        : {};
+    const cfg = templates.get(productId);
+    if (cfg) {
+      const c = item.customization;
+      if (!c || !Number.isSafeInteger(item.quantity) || item.quantity < 1)
+        throw Error('Personalización incompleta');
+      const options: Record<string, string> = {};
+      for (const attr of cfg.attributes ?? []) {
+        const value = String(c['option_' + attr.id] ?? '');
+        if (!value) continue;
+        if (attr.type !== 'freetext' && !attr.options.some((o) => o.id === value))
+          throw Error('Opción no disponible');
+        options[attr.id] = value;
+      }
+      const resolved = resolveConditionalAttributes(cfg, options);
+      for (const field of resolved.attributes) {
+        const attr = cfg.attributes?.find((a) => a.id === field.attributeId);
+        if (
+          field.visible &&
+          field.enabled &&
+          attr?.required &&
+          !options[attr.id] &&
+          !field.appliedDefault
+        )
+          throw Error('Faltan opciones del producto');
+      }
+      const rate = getUnitPrice(cfg, options, item.quantity);
+      if (!rate.ok && !options.texto_banderin) throw Error('Tarifa no disponible');
+      const placement = String(c.placement || '');
+      if (cfg.placement?.options?.length && !cfg.placement.options.some((o) => o.id === placement))
+        throw Error('Revisa la posición');
+      const result = calculatePricing(
+        {
+          id: productId,
+          slug: String(data.slug),
+          name: String(data.name),
+          description: '',
+          images: [],
+          basePrice: Number(data.basePrice),
+          configurator: cfg,
+        },
+        {
+          options,
+          quantity: item.quantity,
+          placement,
+          designMode: c.designMode === 'need-design' ? 'need-design' : 'ready',
+        }
+      );
+      if (!Number.isFinite(result.total) || result.total <= 0) throw Error('Tarifa no disponible');
+      const lineTotal = roundMoney(result.total);
+      return {
+        ...item,
+        ...metadata,
+        productId,
+        name: String(data.name),
+        price: lineTotal / item.quantity,
+        lineTotal,
+      };
+    }
     const line = workshop[index];
     if (line)
       return {
         ...item,
+        ...metadata,
         productId,
         name: normalizeString(data.name) || productId,
         price: line.unitPrice,
         lineTotal: line.lineTotal,
       };
     const baseUnitPrice = resolveUnitPrice(data, item.variantId);
+    if (data.publication === 'published' && !(baseUnitPrice > 0))
+      throw Error('Precio no disponible');
     const customization = item.customization as Record<string, unknown> | undefined;
     const needsSchema = hasCustomizationValues(customization);
     const schema = needsSchema ? (schemaMap.get(productId) ?? null) : null;
@@ -865,6 +942,7 @@ export async function calculateOrderPricing(input: OrderPricingInput): Promise<O
     const lineTotal = roundMoney(unitPrice * quantity);
     return {
       ...item,
+      ...metadata,
       productId,
       name: normalizeString(data.name) || normalizeString(item.name) || productId,
       price: unitPrice,

@@ -7,7 +7,6 @@ import {
   blankPiece,
   euros,
   orderSchema,
-  products,
   quote,
   type Draft,
   type Group,
@@ -54,7 +53,9 @@ const line = (slug?: string): Line => ({
   local: crypto.randomUUID(),
   files: [],
 });
+import {usePublicCatalog} from '../hooks/usePublicCatalog';
 export default function WhatsAppOrder() {
+  const {products}=usePublicCatalog();
   const [rows, update] = useState<Line[]>(() => [line()]);
   const [delivery, ship] = useState<Draft['delivery']>('pickup');
   const [paid, mark] = useState(false),

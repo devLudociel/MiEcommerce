@@ -6,6 +6,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   test: {
+    // En Windows los forks de Vitest 4.0.4 pueden leer módulos temporales incompletos.
+    // Los hilos evitan esa caché en disco y mantienen el paralelismo entre archivos.
+    pool: process.platform === 'win32' ? 'threads' : 'forks',
     environment: 'happy-dom',
     globals: true,
     include: [

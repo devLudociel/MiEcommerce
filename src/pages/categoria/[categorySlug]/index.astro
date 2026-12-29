@@ -8,8 +8,8 @@ import FigureGallery from '../../../components/sections/FigureGallery';
 import '../../../components/sections/collections.css';
 export const prerender=false;
 const c=collections.find(item=>item.slug===Astro.params.categorySlug);
-if(!c) return Astro.redirect('/productos',302);
-const single=c.products.length===1;
+if(!c) return Astro.redirect('/productos?category='+encodeURIComponent(Astro.params.categorySlug || ''),302);
+const single=false;
 const team=c.slug==='textiles';
 ---
 <BaseLayout title={c.name+' en La Palma | ImprimeArte'} description={c.intro} ogImage={c.photo}>

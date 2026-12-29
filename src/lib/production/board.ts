@@ -57,8 +57,8 @@ export function readDay(input: unknown) {
       : new Date(input as string);
   return Number.isFinite(d.getTime()) ? dateKey(d) : '';
 }
-function infer(slug?: string): Machine {
-  switch (workshopCategory(slug)?.slug) {
+function infer(slug?: string,route?:string): Machine {
+  switch (route || workshopCategory(slug)?.slug) {
     case 'figuras':
       return 'resin';
     case 'sudaderas':
@@ -76,6 +76,7 @@ function infer(slug?: string): Machine {
   }
 }
 type Item = {
+  productionRoute?:string;
   productionStage?: string;
   approvedAt?: string | null;
   name?: string;
@@ -123,14 +124,14 @@ export function toJobs(orderId: string, version: string, data: RecordData): Job[
     const machine =
       item.productionMachine && Object.hasOwn(machines, item.productionMachine)
         ? (item.productionMachine as Machine)
-        : infer(item.productSlug);
+        : infer(item.productSlug,item.productionRoute);
     const title = item.name || item.productName || 'Pedido personalizado';
     const suffix =
       machine === 'resin' && item.customization?.option_nombre_caja
         ? ' · ' + item.customization.option_nombre_caja
         : '';
     const quantity = Math.max(1, Number(item.quantity) || 1);
-    const suggested = item.personMinutes === undefined && infer(item.productSlug) === 'resin';
+    const suggested = item.personMinutes === undefined && infer(item.productSlug,item.productionRoute) === 'resin';
     return [
       {
         orderId,

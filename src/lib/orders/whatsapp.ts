@@ -38,7 +38,10 @@ export const pieceSchema = z
   .strict();
 const groupSchema = z
   .object({
-    slug: z.string().refine((s) => products.some((p) => p.slug === s)),
+    slug: z
+      .string()
+      .max(200)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
     style: z.enum(['attitude', 'pop']),
     edition: z.enum(['esencial', 'original', 'premium']),
     quantity: z.number().int().min(1).max(500),
@@ -116,7 +119,12 @@ export function quote(groups: Group[], delivery: Draft['delivery'], now = Date.n
   const shipping = delivery === 'mrw' ? 1400 : delivery === 'correos' && subtotal < 10000 ? 880 : 0;
   return { lines, subtotal, shipping, total: subtotal + shipping };
 }
-export function makeOrder(d: Draft, uid: string, now = new Date()) {
+export function makeOrder(
+  d: Draft,
+  uid: string,
+  now = new Date(),
+  catalog: { name: string; slug: string; productionRoute?: string }[] = products
+) {
   const q = quote(d.groups, d.delivery, now.getTime());
   const pickup = d.delivery === 'pickup';
   const items = d.groups.flatMap((g, index) =>
@@ -151,9 +159,12 @@ export function makeOrder(d: Draft, uid: string, now = new Date()) {
       return {
         productId: g.slug,
         productSlug: g.slug,
+        ...(catalog.find((a) => a.slug === g.slug)?.productionRoute
+          ? { productionRoute: catalog.find((a) => a.slug === g.slug)!.productionRoute }
+          : {}),
         name: mini
           ? 'MINIYO ' + edition.name + ' · ' + style.name
-          : products.find((a) => a.slug === g.slug)!.name,
+          : catalog.find((a) => a.slug === g.slug)!.name,
         quantity: mini ? 1 : g.quantity,
         price: (mini ? q.lines[index]![i]! : g.cents) / 100,
         customization: c,

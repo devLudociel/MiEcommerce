@@ -21,6 +21,7 @@ export const steps = {
 };
 export type Stage = keyof typeof steps;
 export type Piece = {
+  productionRoute?:string;
   name?: string;
   productName?: string;
   productSlug?: string;
@@ -31,7 +32,7 @@ export type Piece = {
 };
 export function routeFor(item: Piece) {
   const name = item.name || item.productName || '';
-  const cat = workshopCategory(item.productSlug)?.slug;
+  const cat = item.productionRoute || workshopCategory(item.productSlug)?.slug;
   const kind =
     cat ||
     (/miniyo|mini yo|figura|funko|pop cl.sico/i.test(name)

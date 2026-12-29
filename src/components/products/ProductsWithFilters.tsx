@@ -21,8 +21,8 @@ import { FALLBACK_IMG_400x300, safeImageSrc } from '../../lib/placeholders';
 import { matchesProductQuery, matchesProductTag } from '../../lib/productQuery';
 import { useWishlist } from '../../store/wishlistStore';
 import {
-  workshopCategories,
-  workshopCategory,
+  catalogSections,
+  publishedSection,
   workshopText,
   treatsSlug,
 } from '../../lib/workshopCatalog';
@@ -90,7 +90,7 @@ function mapProduct(id: string, data: DocumentData, categories: Category[]) {
       ? 'Gorra con relieve 3D'
       : (shopName(slug) ?? feature?.name ?? String(data.name || 'Producto').split(/\s+[–—-]\s+/)[0]!);
   const category =
-    workshopCategory(slug) ??
+    publishedSection(data) ??
     categories.find((c) => c.id === String(data.categoryId) || c.slug === data.category);
   const categorySlug = category?.slug || String(data.category || 'otros');
   const categoryName = category?.name || categorySlug.replaceAll('-', ' ');
@@ -118,8 +118,9 @@ function mapProduct(id: string, data: DocumentData, categories: Category[]) {
       slug,
       safeImageSrc(strings(data.images)[0] ?? (typeof data.image === 'string' ? data.image : ''))
     ),
-    inStock:
-      data.inStock !== false && (!data.trackInventory || !!data.allowBackorder || data.stock > 0),
+    variablePrice:!data.readyMade || variants.length>0,
+    underOrder:!!data.trackInventory && !!data.allowBackorder && !(data.stock>0),
+    inStock: !!data.allowBackorder || (data.inStock !== false && (!data.trackInventory || data.stock > 0)),
     searchable: [
       name,
       workshopText(data.description ?? '', slug),
@@ -151,9 +152,9 @@ type Product = ReturnType<typeof mapProduct>;
 
 async function loadCatalog() {
   const products = await getDocs(query(collection(db, 'products'), where('active', '==', true)));
-  const available = workshopCategories.map((c) => ({ ...c, id: c.slug }));
+  const available = catalogSections(products.docs.map(d=>d.data())).map((c) => ({ ...c, id: c.slug }));
   const items = products.docs
-    .filter((doc) => !!workshopCategory(doc.data().slug))
+    .filter((doc) => !!publishedSection(doc.data()))
     .map((doc) => mapProduct(doc.id, doc.data(), available));
   return { items, available };
 }
@@ -209,7 +210,7 @@ export default function ProductsWithFilters() {
           .getAll('category')
           .filter(Boolean)
           .map((slug) => available.find((cat) => cat.id === slug)?.slug || slug)
-          .filter((slug) => workshopCategories.some((c) => c.slug === slug));
+          .filter((slug) => available.some((c) => c.slug === slug));
         setProducts(items);
         setFilters({
           ...initial,
@@ -229,9 +230,7 @@ export default function ProductsWithFilters() {
 
   const available = useMemo(
     () => ({
-      categories: workshopCategories
-        .filter((c) => products.some((p) => p.categorySlug === c.slug))
-        .map((c) => [c.slug, c.name] as const),
+      categories: [...new Map(products.map(p=>[p.categorySlug,p.categoryName] as const)).entries()],
       colors: [...new Set(products.flatMap((p) => p.colors))],
       sizes: [...new Set(products.flatMap((p) => p.sizes))],
       maxPrice: Math.max(1, ...products.map((p) => Math.ceil(p.price))),
@@ -486,7 +485,7 @@ function ProductGrid({ results }: { results: Product[] }) {
                   <strong>Según talla y estampado</strong>
                 ) : p.price > 0 ? (
                   <>
-                    <span>Desde</span> <strong>{displayPrice(p.price)}</strong>
+                    {p.variablePrice && <span>Desde</span>} <strong>{displayPrice(p.price)}</strong>{p.underOrder && <span>Bajo encargo</span>}
                     {p.price < p.basePrice && <del>{displayPrice(p.basePrice)}</del>}
                   </>
                 ) : (

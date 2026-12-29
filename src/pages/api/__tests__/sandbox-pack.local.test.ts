@@ -350,6 +350,7 @@ it('WhatsApp · pack, reintento, pago manual y foto pendiente', async () => {
   const { blankGroup, blankPiece, quote } = await import('../../../lib/orders/whatsapp');
   const { __mockDb: db } = (await import('../../../lib/firebase-admin')) as any;
   const { POST: pay } = await import('../admin/confirm-payment');
+  db.data.products.mini={name:'MINIYO',slug:blankGroup().slug,active:true};
   const group = {
     ...blankGroup(),
     quantity: 3,
@@ -376,6 +377,7 @@ it('WhatsApp · pack, reintento, pago manual y foto pendiente', async () => {
   const { POST: saveCosts } = await import('../admin/finance');
   const pet = { ...blankGroup(), pieces: [{ ...blankPiece(), extras: ['mascota'] }] };
   const shirt = { ...blankGroup('camiseta-personalizada-100-algodon-disena-la-tuya'), cents: 2000 };
+  db.data.products.shirt={name:'Camiseta',slug:shirt.slug,active:true};
   for (const [groups, totalCents, lines] of [
     [[pet], 7870, 2],
     [[shirt], 2880, 1],

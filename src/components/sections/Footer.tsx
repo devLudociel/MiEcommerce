@@ -1,4 +1,4 @@
-import {workshopCategories} from '../../lib/workshopCatalog';
+import {usePublicCatalog} from '../hooks/usePublicCatalog';
 import { useState, useEffect, type FormEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../lib/contactInfo';
 
 export default function Footer() {
+  const {sections:workshopCategories}=usePublicCatalog();
   const [contact, setContact] = useState(DEFAULT_CONTACT_INFO);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);

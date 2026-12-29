@@ -37,7 +37,7 @@ import '../configurator/mini-compare.css';
 import { MiniViews } from '../configurator/Miniyo';
 import { editionFor, miniPhotos, views } from '../../lib/miniyo';
 import { commissions, figurePhoto, figureSlug, commissionLink } from '../../lib/figureGallery';
-import { workshopCategory, workshopText, treatsSlug } from '../../lib/workshopCatalog';
+import { publishedSection, workshopText, treatsSlug } from '../../lib/workshopCatalog';
 import { getFeaturedProduct, galleryImages } from '../../lib/featuredProducts';
 import './product-detail.css';
 
@@ -101,7 +101,7 @@ function toUIProduct(data: CatalogProduct) {
 
   const limitStock = (variantStock?: number) => {
     if (data.active === false) return 0;
-    if (data.allowBackorder) return maxCartQuantity;
+    if (data.allowBackorder || (data.trackInventory===false && 'publication' in data && data.publication==='published')) return maxCartQuantity;
     const productStock = data.trackInventory ? Number(data.stock ?? 0) : maxCartQuantity;
     const available = Math.min(productStock, variantStock ?? maxCartQuantity, maxCartQuantity);
     return Number.isFinite(available) ? Math.max(0, Math.floor(available)) : 0;
@@ -172,7 +172,7 @@ export default function ProductDetail({ id, slug }: Props) {
 
   // Convert React Query data to UI format
   const uiProduct = useMemo(() => {
-    if (!productData || !workshopCategory(productData.slug)) return null;
+    if (!productData || !publishedSection(productData)) return null;
     return toUIProduct(productData);
   }, [productData]);
 
@@ -188,7 +188,7 @@ export default function ProductDetail({ id, slug }: Props) {
 
   // Convert related products to UI format
   const relatedProducts = useMemo(() => {
-    const mapped = relatedProductsData.map((doc) => toUIProduct(doc));
+    const mapped = relatedProductsData.filter(doc=>publishedSection(doc)).map((doc) => toUIProduct(doc));
     if (!uiProduct) return mapped;
     return mapped.filter((product) =>
       uiProduct.readyMade ? product.readyMade : product.readyMade !== true
@@ -490,7 +490,7 @@ export default function ProductDetail({ id, slug }: Props) {
   const title = mini ? 'Tu MINIYO' : (featured?.name ?? product.name);
   const soldOut = variant.stock === 0;
   const price = mini ? editionFor(edition).price : (featured?.price ?? variant.price);
-  const section = workshopCategory(product.slug);
+  const section = publishedSection(productData);
   const category = section?.name ?? categoryNames[product.category];
   const isShirt = product.configuratorId === 'cfg_camiseta_personalizada';
   const isFigure = product.configuratorId === 'cfg_figura_resina';
@@ -823,7 +823,7 @@ export default function ProductDetail({ id, slug }: Props) {
           <ProductReviews productId={product.id} productName={product.name} />
           <RelatedProducts
             products={relatedProducts
-              .filter((p) => workshopCategory(p.slug) && p.slug !== treatsSlug)
+              .filter((p) => p.slug !== treatsSlug)
               .filter((p) => !getFeaturedProduct(p.slug)?.variablePrice)
               .filter(
                 (p) =>
