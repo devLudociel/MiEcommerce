@@ -164,10 +164,9 @@ const showChatWidget = !pathname.startsWith('/configurar/') && !pathname.startsW
          ocupado (carruseles, animaciones) y estos islands nunca hidratan —
          sin banner no hay consent y sin init no hay page_view. Analytics
          no renderiza nada y los scripts de terceros cargan async igual. -->
-    <CookieConsent client:load />
-    <!-- Analytics Tracking -->
-    <Analytics client:load />
-    <script is:inline nonce={nonce}>
+    {!admin && <CookieConsent client:load />}
+    {!admin && <Analytics client:load />}
+    {!admin && <script is:inline nonce={nonce}>
 
       // Defer Klaviyo to avoid blocking initial render (saves ~700ms TBT)
       (() => {
@@ -230,6 +229,6 @@ const showChatWidget = !pathname.startsWith('/configurar/') && !pathname.startsW
           window.addEventListener('load', fallback, { once: true });
         }
       })();
-    </script>
+    </script>}
   </body>
 </html>
